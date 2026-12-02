@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { RIGS } from "../interacao/rigs.data.js";
+import { RIGS } from "../controles/interacao/rigs.data.js";
 
 // As dez máquinas vêm do scene.glb, que as guarda lado a lado no mesmo arquivo.
 // Cinco das raízes se chamam literalmente "world", então cada máquina é
