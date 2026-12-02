@@ -3,9 +3,21 @@ import * as THREE from "three";
 // Orçamento de renderização por dispositivo. O Quest não segura as mesmas
 // configurações de um desktop, então o modo é reavaliado ao entrar e ao sair do XR.
 const ORCAMENTOS = {
-  desktop: { pixelRatioMax: 1.35, sombras: true, mapaSombra: 2048 },
-  mobile: { pixelRatioMax: 0.9, sombras: false, mapaSombra: 512 },
-  vr: { pixelRatioMax: 0.85, sombras: false, mapaSombra: 512 }
+  desktop: {
+    pixelRatioMax: 1.15,
+    sombras: true,
+    mapaSombra: 1024
+  },
+  mobile: {
+    pixelRatioMax: 0.75,
+    sombras: false,
+    mapaSombra: 512
+  },
+  vr: {
+    pixelRatioMax: 0.7,
+    sombras: false,
+    mapaSombra: 512
+  }
 };
 
 export function criarRenderizador() {
