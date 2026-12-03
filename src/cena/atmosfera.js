@@ -47,7 +47,8 @@ export function criarAtmosfera({ scene, renderer, medidas = {} }) {
     const textura = new THREE.CanvasTexture(canvas);
     textura.colorSpace = THREE.SRGBColorSpace;
     textura.mapping = THREE.EquirectangularReflectionMapping;
-    scene.background = textura;
+    texturaCeu = textura;
+    scene.background = texturaCeu;
     scene.backgroundIntensity = 0.9;
     scene.fog?.color.set(0xb8c1c1);
   }
@@ -55,6 +56,7 @@ export function criarAtmosfera({ scene, renderer, medidas = {} }) {
   // ---------- AMBIENTE PBR ----------
   let alvoAmbiente = null;
   let texturaAmbiente = null;
+  let texturaCeu = null;
 
   function construirAmbiente() {
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -154,47 +156,83 @@ export function criarAtmosfera({ scene, renderer, medidas = {} }) {
   poeira.frustumCulled = false;
   scene.add(poeira);
 
-  let tempo = 0;
+let tempo = 0;
+let acumuladorPoeira = 0;
 
-  function atualizarPoeira(delta) {
-    tempo += delta;
+const INTERVALO_POEIRA = 1 / 30;
+
+function atualizarPoeira(delta) {
+    if (!poeira.visible) return;
+
+    acumuladorPoeira += Math.min(delta, 0.05);
+
+    if (acumuladorPoeira < INTERVALO_POEIRA) return;
+
+    const passo = acumuladorPoeira;
+    acumuladorPoeira = 0;
+    tempo += passo;
 
     const atributo = geometriaPoeira.attributes.position;
     const array = atributo.array;
     const balanco = Math.sin(tempo * 0.35);
 
     for (let i = 0; i < QUANTIDADE; i += 1) {
-      const i3 = i * 3;
+        const i3 = i * 3;
 
-      array[i3] += (velocidades[i3] + balanco * 0.004) * delta;
-      array[i3 + 1] += velocidades[i3 + 1] * delta;
-      array[i3 + 2] += (velocidades[i3 + 2] + Math.cos(tempo * 0.3 + fases[i]) * 0.005) * delta;
+        array[i3] +=
+            (velocidades[i3] + balanco * 0.004) * passo;
 
-      if (array[i3] > meiaL) array[i3] = -meiaL;
-      else if (array[i3] < -meiaL) array[i3] = meiaL;
+        array[i3 + 1] += velocidades[i3 + 1] * passo;
 
-      if (array[i3 + 1] > teto) array[i3 + 1] = piso;
-      if (array[i3 + 2] > meiaP) array[i3 + 2] = -meiaP;
-      else if (array[i3 + 2] < -meiaP) array[i3 + 2] = meiaP;
+        array[i3 + 2] +=
+            (velocidades[i3 + 2] +
+            Math.cos(tempo * 0.3 + fases[i]) * 0.005) * passo;
+
+        if (array[i3] > meiaL) array[i3] = -meiaL;
+        else if (array[i3] < -meiaL) array[i3] = meiaL;
+
+        if (array[i3 + 1] > teto) array[i3 + 1] = piso;
+
+        if (array[i3 + 2] > meiaP) array[i3 + 2] = -meiaP;
+        else if (array[i3 + 2] < -meiaP) array[i3 + 2] = meiaP;
     }
 
-    atributo.needsUpdate = true;
-  }
+        atributo.needsUpdate = true;
+}
 
-  function definirPoeira(ativa) {
+
+construirCeu();
+construirAmbiente();
+
+
+return {
+  atualizar: atualizarPoeira,
+
+  definirPoeira(ativa) {
     poeira.visible = Boolean(ativa);
+  },
+
+  ajustarMateriais,
+
+  dispose() {
+  scene.remove(poeira);
+
+  geometriaPoeira.dispose();
+  materialPoeira.map?.dispose();
+  materialPoeira.dispose();
+
+  if (scene.background === texturaCeu) {
+    scene.background = null;
+    texturaCeu.dispose();
   }
 
-  construirCeu();
-  construirAmbiente();
+  if (scene.environment === texturaAmbiente) {
+    scene.environment = null;
+  }
 
-  return {
-    poeira,
-    ajustarMateriais,
-    atualizar: atualizarPoeira,
-    definirPoeira,
-    get ambiente() { return texturaAmbiente; }
-  };
+  alvoAmbiente?.dispose();
+}
+};
 }
 
 // ---------- PÓS-PROCESSAMENTO ----------
@@ -216,8 +254,12 @@ export function criarPosProcessamento({ renderer, scene, camera, qualidade = "al
   }
 
   function proporcaoComposer() {
-    return Math.min(renderer.getPixelRatio(), qualidadeAtual === "alta" ? 1.0 : 0.8);
-  }
+    if (qualidadeAtual === "alta") {
+        return Math.min(renderer.getPixelRatio(), 0.85);
+    }
+
+    return Math.min(renderer.getPixelRatio(), 0.65);
+}
 
   function atualizarFXAA() {
     if (!fxaa) return;
@@ -254,7 +296,7 @@ export function criarPosProcessamento({ renderer, scene, camera, qualidade = "al
       distanceExponent: 1.4,
       thickness: 0.7,
       scale: 1.0,
-      samples: alta ? 8 : 4,
+      samples: alta ? 6 : 2,
       distanceFallOff: 1.0,
       screenSpaceRadius: false
     });
@@ -265,17 +307,17 @@ export function criarPosProcessamento({ renderer, scene, camera, qualidade = "al
       radius: alta ? 4 : 3,
       radiusExponent: 1,
       rings: 2,
-      samples: alta ? 8 : 4
+      samples: alta ? 6 : 2
     });
     passes.push(gtao);
     composer.addPass(gtao);
 
     const bloom = new UnrealBloomPass(
-      new THREE.Vector2(largura, altura),
-      alta ? 0.24 : 0.16,
-      0.5,
-      0.92
-    );
+    new THREE.Vector2(largura, altura),
+    alta ? 0.18 : 0.10,
+    0.35,
+    0.94
+);
     passes.push(bloom);
     composer.addPass(bloom);
 

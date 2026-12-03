@@ -81,27 +81,30 @@ export function configurarRedimensionamento(renderer, camera, luzes = []) {
   const ajustar = () => {
     if (renderer.xr.isPresenting) return;
 
-    // Webviews embutidos e abas ocultas reportam viewport 0x0. Aspect 0/0
-    // envenena a matriz de projeção e todo raycast passa a devolver NaN.
     const largura = window.innerWidth || 1;
     const altura = window.innerHeight || 1;
 
     camera.aspect = largura / altura;
     camera.updateProjectionMatrix();
 
+    // Atualiza a resolução sem recriar os mapas de sombra.
+    const modo = modoAtual(renderer);
+    const orcamento = ORCAMENTOS[modo] || ORCAMENTOS.desktop;
+
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, orcamento.pixelRatioMax)
+    );
+
     renderer.setSize(largura, altura);
-    aplicarQualidade(renderer, luzes);
   };
+
+  // Configura a qualidade gráfica na inicialização.
+  aplicarQualidade(renderer, luzes);
 
   window.addEventListener("resize", ajustar);
   window.addEventListener("orientationchange", ajustar);
 
-  // Sem esta primeira chamada o canvas fica no tamanho padrão de 300x150: o
-  // evento resize não dispara na carga da página, e a oficina inteira apareceria
-  // num retângulo pequeno no canto.
   ajustar();
 
   return ajustar;
 }
-
-export { ORCAMENTOS };

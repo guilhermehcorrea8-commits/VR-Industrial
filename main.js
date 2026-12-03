@@ -823,11 +823,11 @@ let acumuladorInventario = 0;
 function animar() {
   const delta = Math.min(relogio.getDelta(), 0.05);
 
-  atmosfera.atualizar(delta);
-
   const ativoJogo = iniciado && jogando && !pausado;
 
   if (ativoJogo) {
+    atmosfera.atualizar(delta);
+
     interacoes.atualizar(delta);
     atualizarJogador(jogador, camera, entrada, delta, contextoMovimento);
 
@@ -843,14 +843,17 @@ function animar() {
       jogador.position.x - posJogadorAnterior.x,
       jogador.position.z - posJogadorAnterior.z
     );
+
     const andando = andou > 0.0004;
 
     if (andando) {
       if (!estavaAndando) distanciaPassos = 1;
+
       distanciaPassos += andou;
       bobFase += delta * (entrada.corrida ? 12 : 7.5);
 
       const limite = entrada.corrida ? 0.72 : 1;
+
       if (distanciaPassos >= limite) {
         distanciaPassos = 0;
         audio.passo(entrada.corrida);
@@ -858,20 +861,27 @@ function animar() {
     } else {
       distanciaPassos = 0;
     }
+
     estavaAndando = andando;
 
     if (!renderer.xr.isPresenting) {
-      const alvoY = CONFIG.alturaCamera + (andando ? Math.sin(bobFase) * 0.028 : 0);
-      camera.position.y += (alvoY - camera.position.y) * Math.min(1, delta * 10);
+      const alvoY =
+        CONFIG.alturaCamera +
+        (andando ? Math.sin(bobFase) * 0.028 : 0);
+
+      camera.position.y +=
+        (alvoY - camera.position.y) * Math.min(1, delta * 10);
     }
 
     acumuladorAudio += delta;
+
     if (acumuladorAudio >= 0.25) {
       acumuladorAudio = 0;
       sincronizarAudioMaquinas();
     }
 
     acumuladorInventario += delta;
+
     if (acumuladorInventario >= 0.45) {
       acumuladorInventario = 0;
       ui.inventario(calcularInventario(missoes.passo));
@@ -880,7 +890,9 @@ function animar() {
     realcar(null);
 
     if (!renderer.xr.isPresenting) {
-      camera.position.y += (CONFIG.alturaCamera - camera.position.y) * Math.min(1, delta * 8);
+      camera.position.y +=
+        (CONFIG.alturaCamera - camera.position.y) *
+        Math.min(1, delta * 8);
     }
   }
 
@@ -891,13 +903,15 @@ function animar() {
 
   posJogadorAnterior.copy(jogador.position);
 
-  indicadorPasso.atualizar(delta, ativoJogo && Boolean(missoes.passo));
+  indicadorPasso.atualizar(
+    delta,
+    ativoJogo && Boolean(missoes.passo)
+  );
 
   posProcessamento.render();
 }
 
 renderer.setAnimationLoop(animar);
-
 // ---------- DEPURAÇÃO ----------
 function simularAlvo(chave) {
   const alvo = alvos.find(
