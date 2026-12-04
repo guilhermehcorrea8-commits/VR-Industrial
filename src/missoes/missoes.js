@@ -1,5 +1,5 @@
 // Missões de treinamento. Cada passo aponta para o `idPeca` de uma peça real
-// do scene.glb (ver CATALOGO em src/maquinas.js), então a missão quebra
+// do scene.glb (ver CATALOGO_OFICINA em src/cena/maquinasOficina.js), então a missão quebra
 // visualmente se a peça for renomeada ou deixar de ser preservada na mescla —
 // que é exatamente o comportamento desejado.
 //
@@ -15,104 +15,114 @@ const MISSOES = [
   {
     id: "seguranca",
     titulo: "Reconhecimento de segurança",
-    resumo: "Localize extintor, armário de emergência, proteções e sinalizadores.",
-    objetivo: "Identifique os dispositivos de segurança da oficina antes de operar qualquer máquina.",
+    resumo: "Extintor, armário, quadro elétrico e as emergências da CNC e da furadeira.",
+    objetivo: "Reconheça os dispositivos de segurança e teste o rearme das duas paradas de emergência.",
     briefing:
-      "Antes de tocar em uma máquina, o operador precisa conhecer a oficina. " +
-      "Localize o extintor, o armário de emergências, o protetor da furadeira, " +
-      "a parada de emergência da CNC e o sinalizador do painel CLP.",
+      "Antes de energizar qualquer célula, o operador reconhece os pontos de " +
+      "combate a incêndio, o quadro elétrico e as paradas de emergência. " +
+      "Acione e rearme as duas paradas para confirmar que a oficina volta a " +
+      "ficar liberada depois de uma emergência.",
     passos: [
       { alvo: "Extintor de incêndio", nome: "Extintor de incêndio", dica: "Confira o manômetro e o lacre do extintor." },
       { alvo: "Armário de emergências", nome: "Armário de emergências", dica: "O armário guarda chaves e EPIs de emergência." },
-      { alvo: "Protetor acrílico da furadeira", idPeca: "protetor_furadeira", dica: "O acrílico fica entre você e a broca. Nunca opere sem ele." },
-      { alvo: "Parada de emergência da CNC", idPeca: "emergencia_cnc", dica: "O cogumelo vermelho interrompe o ciclo imediatamente." },
-      { alvo: "Sinalizador verde do painel CLP", idPeca: "torre_clp", dica: "Torre verde acesa = célula liberada." }
+      { alvo: "Quadro elétrico", nome: "Quadro elétrico", dica: "O quadro distribui a energia da oficina." },
+      { alvo: "Parada de emergência da CNC", idPeca: "botao_emergencia_cnc", dica: "O cogumelo vermelho corta o ciclo da CNC imediatamente." },
+      { alvo: "Reame a parada de emergência da CNC", idPeca: "botao_emergencia_cnc", dica: "Gire o cogumelo para liberar a CNC depois da emergência." },
+      { alvo: "Parada de emergência da furadeira", idPeca: "botao_emergencia_furadeira", dica: "A emergência da furadeira fica no painel lateral." },
+      { alvo: "Reame a parada de emergência da furadeira", idPeca: "botao_emergencia_furadeira", dica: "Rearme para devolver a furadeira ao estado liberado." }
     ]
   },
   {
     id: "furadeira",
     titulo: "Preparar a furadeira de coluna",
-    resumo: "Mesa, proteção, mandril, painel e a sequência de ligação.",
+    resumo: "Mandril, broca, alavanca de avanço e a sequência de ligação.",
     objetivo: "Prepare a furadeira de coluna para furar uma peça com segurança.",
     briefing:
       "A furadeira de coluna concentra quase todos os erros de preparação da " +
-      "oficina: mesa desalinhada, broca solta, proteção levantada. Ajuste a " +
-      "máquina na ordem correta e só então ligue o eixo.",
+      "oficina: broca solta, mandril aberto e avanço acionado com o motor " +
+      "parado. Troque a broca na ordem correta, teste o avanço e só então " +
+      "ligue o eixo.",
     passos: [
-      { alvo: "Mesa da furadeira", idPeca: "mesa_furadeira", dica: "Ajuste a altura da mesa antes de fixar a peça." },
-      { alvo: "Protetor acrílico da furadeira", idPeca: "protetor_furadeira", dica: "O protetor deve cobrir o ponto de furação." },
-      { alvo: "Mandril da furadeira", idPeca: "mandril_furadeira", dica: "Aperte a broca com a chave do mandril, com o motor parado." },
-      { alvo: "Painel de comando da furadeira", idPeca: "painel_furadeira", dica: "Confira o painel antes de energizar a máquina." },
-      { alvo: "Botão de reset, para a broca voltar ao topo", idPeca: "botao_reset_furadeira", dica: "O botão amarelo repõe a árvore no topo do curso." },
-      { alvo: "Botão verde de ligação", idPeca: "botao_liga_furadeira", dica: "Só ligue com a tampa da correia fechada." },
-      { alvo: "Alavanca de avanço", idPeca: "alavanca_avanco", dica: "O avanço é em degraus: cada clique desce um passo." }
+      { alvo: "Abra o mandril da furadeira", idPeca: "mandril_furadeira", dica: "Abra as castanhas para encaixar a broca." },
+      { alvo: "Broca da furadeira", idPeca: "broca_furadeira", dica: "Confira se a broca está centrada e sem folga." },
+      { alvo: "Feche o mandril da furadeira", idPeca: "mandril_furadeira", dica: "Feche as castanhas apertando a chave do mandril." },
+      { alvo: "Alavanca de avanço", idPeca: "alavanca_avanco_furadeira", dica: "Um acionamento desce o mandril e retorna ao topo." },
+      { alvo: "Botão verde de ligação", idPeca: "botao_liga_furadeira", dica: "Ligue a rotação com a broca já presa." },
+      { alvo: "Botão vermelho de parada", idPeca: "botao_parada_furadeira", dica: "Interrompa a rotação antes de trocar a peça." },
+      { alvo: "Parada de emergência da furadeira", idPeca: "botao_emergencia_furadeira", dica: "Encerre o treino acionando a emergência." },
+      { alvo: "Reame a parada de emergência da furadeira", idPeca: "botao_emergencia_furadeira", dica: "Deixe a máquina liberada para o próximo operador." }
     ]
   },
   {
     id: "cnc",
-    titulo: "Montar a peça no centro de usinagem",
-    resumo: "Abra a proteção, fixe a peça, confira a ferramenta e inicie o ciclo.",
-    objetivo: "Monte a peça na CNC e deixe o ciclo pronto para iniciar.",
+    titulo: "Operar o centro de usinagem",
+    resumo: "Broca no cone, ciclo, parada e rearme da emergência.",
+    objetivo: "Confira a ferramenta e percorra a sequência de ciclo e parada da CNC.",
     briefing:
-      "O centro de usinagem só aceita ciclo com a proteção fechada e a peça " +
-      "fixada na mesa. Abra a porta, fixe a peça nas canaletas em T, confira a " +
-      "ferramenta no cone e comande o ciclo pelo console.",
+      "O centro de usinagem só aceita ciclo com a ferramenta conferida e a " +
+      "emergência liberada. Confira a broca no cone, inicie o ciclo, pare pelo " +
+      "botão vermelho e teste a parada de emergência com rearme.",
     passos: [
-      { alvo: "Porta deslizante da CNC", idPeca: "porta_cnc", dica: "A proteção só abre com o ciclo parado." },
-      { alvo: "Mesa de furos em T", idPeca: "mesa_cnc", dica: "Fixe a peça nas canaletas antes de fechar a proteção." },
-      { alvo: "Ferramenta montada no cone", idPeca: "ferramenta_cnc", dica: "Confira o aperto da fresa no cone." },
-      { alvo: "Console da CNC", idPeca: "console_cnc", dica: "Ciclo exige peça fixada e proteção fechada." }
+      { alvo: "Broca da CNC", idPeca: "broca_cnc", dica: "Confira o aperto da broca no cone antes do ciclo." },
+      { alvo: "Botão verde de ciclo da CNC", idPeca: "botao_liga_cnc", dica: "O ciclo só inicia com a emergência liberada." },
+      { alvo: "Botão vermelho de parada da CNC", idPeca: "botao_parada_cnc", dica: "A parada interrompe o ciclo sem cortar a energia." },
+      { alvo: "Parada de emergência da CNC", idPeca: "botao_emergencia_cnc", dica: "A emergência corta a energia do ciclo imediatamente." },
+      { alvo: "Reame a parada de emergência da CNC", idPeca: "botao_emergencia_cnc", dica: "Gire o cogumelo para liberar a máquina." }
     ]
   },
   {
     id: "torno",
-    titulo: "Usinar no torno mecânico",
-    resumo: "Mandril, protetor, ferramenta, carro e contraponto na ordem certa.",
-    objetivo: "Prepare o torno e avance a ferramenta até a peça.",
+    titulo: "Preparar o torno mecânico",
+    resumo: "Mandril, porta-ferramentas, volantes e ligação do eixo.",
+    objetivo: "Prepare o torno e percorra a rotação e a parada do mandril.",
     briefing:
-      "No torno, a peça gira e a ferramenta avança. Aperte a peça no mandril, " +
-      "baixe o protetor, posicione a ferramenta e avance o carro com o torno " +
-      "parado — o giro só é liberado com a proteção baixa.",
+      "No torno, a peça gira presa no mandril e a ferramenta avança pelos " +
+      "volantes. Abra e feche as castanhas com a máquina parada, troque a " +
+      "ferramenta, desloque o carro e só então ligue o eixo.",
     passos: [
-      { alvo: "Cabeçote do torno", idPeca: "castanho_torno", dica: "O cabeçote transmite o giro ao mandril." },
-      { alvo: "Mandril do torno", idPeca: "mandril_torno", dica: "Aperte a peça com o torno parado." },
-      { alvo: "Porta-ferramentas", idPeca: "torre_ferramentas_torno", dica: "Trave a torre antes de ligar o giro." },
-      { alvo: "Volante do carro", idPeca: "volante_carro_torno", dica: "Três voltas completam o curso do carro." },
-      { alvo: "Volante do contraponto", idPeca: "volante_contraponto_torno", dica: "A pinça estabiliza peças longas." }
+      { alvo: "Abra o mandril do torno", idPeca: "mandril_torno", dica: "Abra as castanhas para encaixar a peça." },
+      { alvo: "Feche o mandril do torno", idPeca: "mandril_torno", dica: "Feche as castanhas com firmeza, sem esmagar a peça." },
+      { alvo: "Alavanca do porta-ferramentas", idPeca: "alavanca_porta_ferramenta", dica: "Trave a ferramenta antes de ligar o giro." },
+      { alvo: "Volante médio do carro", idPeca: "volante_medio_torno", dica: "Gire o volante para aproximar o carro da peça." },
+      { alvo: "Volante superior do contraponto", idPeca: "volante_superior_torno", dica: "O contraponto estabiliza peças longas." },
+      { alvo: "Botão verde de ligação do torno", idPeca: "botao_liga_torno", dica: "O giro só é liberado com o mandril fechado." },
+      { alvo: "Botão vermelho de desligamento do torno", idPeca: "botao_desliga_torno", dica: "Desligue o eixo antes de soltar a peça." }
     ]
   },
   {
-    id: "clp",
-    titulo: "Energizar o painel de automação",
-    resumo: "Disjuntor, relé de segurança, CPU e IHM na sequência correta.",
-    objetivo: "Energize o painel CLP e deixe a célula liberada.",
+    id: "bancada",
+    titulo: "Organizar a bancada industrial",
+    resumo: "Gavetas e portas dos armários, abrindo e fechando na ordem.",
+    objetivo: "Conheça o estoque da bancada industrial e devolva as portas ao lugar.",
     briefing:
-      "O painel CLP alimenta a célula inteira. A porta só abre desenergizada, o " +
-      "relé de segurança precisa ser rearmado e a IHM só liga com a CPU em RUN. " +
-      "Siga a cadeia de energização na ordem.",
+      "A bancada industrial guarda ferramentas em nove gavetas e seis portas. " +
+      "Abra as gavetas certas, confira os armários e feche o que foi aberto " +
+      "para manter a oficina organizada.",
     passos: [
-      { alvo: "Porta do painel CLP", idPeca: "porta_clp", dica: "Desenergize pelo disjuntor antes de abrir o painel." },
-      { alvo: "Disjuntor geral", idPeca: "disjuntor_clp", dica: "O disjuntor alimenta todo o painel." },
-      { alvo: "Relé de segurança", idPeca: "rele_clp", dica: "O relé precisa ser rearmado após uma emergência." },
-      { alvo: "CPU do CLP", idPeca: "cpu_clp", dica: "CPU em RUN = controlador executando o programa." },
-      { alvo: "Interface homem-máquina", idPeca: "ihm_clp", dica: "A IHM só liga com a CPU em RUN." }
+      { alvo: "Abra a gaveta A01", idPeca: "gaveta_industrial_a01", dica: "Puxe a gaveta pelo puxador frontal." },
+      { alvo: "Feche a gaveta A01", idPeca: "gaveta_industrial_a01", dica: "Empurre até o batente para fechar por completo." },
+      { alvo: "Abra a gaveta B03", idPeca: "gaveta_industrial_b03", dica: "A fileira B guarda as ferramentas de medição." },
+      { alvo: "Abra a porta externa esquerda", idPeca: "porta_industrial_esq_1", dica: "A porta externa dá acesso ao armário esquerdo." },
+      { alvo: "Abra a porta externa direita", idPeca: "porta_industrial_dir_1", dica: "Abra as duas portas para acessar o estoque." },
+      { alvo: "Feche a porta externa esquerda", idPeca: "porta_industrial_esq_1", dica: "Feche a porta antes de sair da bancada." }
     ]
   },
   {
     id: "ajustagem",
-    titulo: "Ajustagem na bancada",
-    resumo: "Morsas, lima, paquímetro e prensa para acabar a peça.",
-    objetivo: "Fixe a peça, ajuste com lima e confira a medida com o paquímetro.",
+    titulo: "Ajustagem e prensa manual",
+    resumo: "Morsas, gaveta, porta, prensa e a broca de bancada.",
+    objetivo: "Percorra a bancada de ajustagem, acione a prensa e confira as peças.",
     briefing:
-      "Ajustagem é acabamento manual: a peça fica na morsa, a lima corrige a " +
-      "aresta e o paquímetro confere a tolerância. Feche o serviço acionando a " +
-      "prensa com a base conferida.",
+      "Ajustagem é acabamento manual: a peça fica na morsa, as ferramentas de " +
+      "apoio ficam nas gavetas e a prensa manual fecha o serviço. Inspecione a " +
+      "morsa, organize o armário e acione a prensa com a base conferida.",
     passos: [
-      { alvo: "Morsa 1 da bancada corrida", idPeca: "morsa_bancada_1", dica: "Fixe a peça rente à morsa, sem esmagar." },
-      { alvo: "Lima", idPeca: "lima_bancada", dica: "Lima se usa em curso único, sem arrastar de volta." },
-      { alvo: "Morsa da bancada SENAI", idPeca: "morsa_bancada_senai", dica: "Trave a base giratória antes de lixar." },
-      { alvo: "Paquímetro", idPeca: "paquimetro_ajustagem", dica: "Meça três pontos e compare com a tolerância." },
-      { alvo: "Alavanca da prensa", idPeca: "alavanca_prensa", dica: "Acione o balancim devagar e confira a base." }
+      { alvo: "Morsa traseira esquerda", idPeca: "morsa_morsas_1_1", dica: "Confira o aperto e o alinhamento da morsa." },
+      { alvo: "Abra a gaveta 02 da bancada de morsas", idPeca: "gaveta_morsas_1_02", dica: "As peças de apoio ficam na segunda gaveta." },
+      { alvo: "Abra a porta esquerda do armário de morsas", idPeca: "porta_morsas_1_esq", dica: "O armário guarda as peças menores." },
+      { alvo: "Alavanca da prensa", idPeca: "alavanca_prensa", dica: "Gire a manivela para prensar e retornar." },
+      { alvo: "Base da prensa", idPeca: "base_prensa", dica: "Confira a mesa de aço que recebe a peça." },
+      { alvo: "Broca 01 da bancada", idPeca: "Broca_ou_grupo_01", dica: "Selecione a broca de bancada para o acabamento." }
     ]
   }
 ];

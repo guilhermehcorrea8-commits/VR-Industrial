@@ -6,22 +6,22 @@ import {
   criarRenderizador,
   configurarRedimensionamento,
   aplicarQualidade,
+  sondaGpu,
   tipoDispositivo,
   modoAtual
 } from "./src/nucleo/render.js";
 import { criarMateriais } from "./src/cena/materials.js";
 import { criarUI, criarPainelVR } from "./src/interface/ui.js";
 import { criarGalpao, MEDIDAS } from "./src/cena/galpao.js";
-import { dividirSceneGlb, escolherAcerto, CATALOGO } from "./src/cena/maquinas.js";
-import { criarFuradeira } from "./src/cena/furadeira.js";
+import { escolherAcerto } from "./src/cena/maquinas.js";
+import { dividirOficina, CATALOGO_OFICINA } from "./src/cena/maquinasOficina.js";
 import { criarJogador, criarEntrada, atualizarJogador } from "./src/nucleo/input.js";
 import { criarControlesComputador } from "./src/controles/computerControls.js";
 import { criarControlesMobile } from "./src/controles/mobileControls.js";
 import { criarControlesVR } from "./src/controles/vrControls.js";
 import { criarLeitorGamepad } from "./src/controles/gamepad.js";
 import { criarMissoes, pertenceALinha } from "./src/missoes/missoes.js";
-import { criarAnimacoes } from "./src/controles/interacao/animacoes.js";
-import { criarSistemaInteracoes } from "./src/controles/interacao/interacoes.js";
+import { criarSistemaInteracoesOficina } from "./src/controles/interacao/interacoesOficina.js";
 import { criarIndicadorProximoPasso } from "./src/controles/interacao/indicador.js";
 import { criarAtmosfera, criarPosProcessamento } from "./src/cena/atmosfera.js";
 import { criarAudio } from "./src/audio/sons.js";
@@ -33,14 +33,15 @@ const CONFIG = {
   sensibilidadeToque: 0.0045,
   limiteVerticalVisao: 1.35,
   alturaCamera: 1.66,
-  posicaoInicial: [0, 0, 5.75]
+  posicaoInicial: [0, 0, -0.5]
 };
 
 // ---------- NÚCLEO ----------
 const ui = criarUI();
 const audio = criarAudio();
 
-const renderer = criarRenderizador();
+const perfilGpu = sondaGpu();
+const renderer = criarRenderizador(perfilGpu);
 renderer.domElement.id = "oficina-canvas";
 document.querySelector("#game").prepend(renderer.domElement);
 
@@ -78,10 +79,12 @@ scene.add(sol, sol.target);
 const luzJanela = new THREE.DirectionalLight(0xdcecff, 1.35);
 luzJanela.position.set(3, 4.5, -24);
 luzJanela.target.position.set(0, 0, 4);
-luzJanela.castShadow = true;
+// A luz de preenchimento não projeta sombra: cortava metade do orçamento de
+// sombra sem ganho visível.
+luzJanela.castShadow = false;
 scene.add(luzJanela, luzJanela.target);
 
-const luzesComSombra = [sol, luzJanela];
+const luzesComSombra = [sol];
 
 // ---------- GALPÃO ----------
 const galpao = criarGalpao(mats, MEDIDAS);
@@ -110,6 +113,13 @@ const atmosfera = criarAtmosfera({
 let posProcessamento = null;
 let menus = null;
 
+if (perfilGpu.software) {
+  console.info(
+    `[render] GPU de software detectada (${perfilGpu.nome}). ` +
+    "Sombras dinâmicas ficam desligadas; a resolução continua nítida."
+  );
+}
+
 // ---------- ESTADO DE SESSÃO ----------
 let jogando = false;
 let pausado = false;
@@ -134,12 +144,8 @@ sombrasContato.name = "SombrasContato";
 const geometriaSombraContato = new THREE.PlaneGeometry(1, 1);
 scene.add(sombrasContato);
 
-let furadeira = null;
-
-const animacoes = criarAnimacoes();
-const interacoes = criarSistemaInteracoes({
-  animacoes,
-  aoInteragir({ idPeca, resposta }) {
+const interacoes = criarSistemaInteracoesOficina({
+  aoInteragir({ idPeca, resposta, alvo }) {
     const recusa = typeof resposta === "string" && resposta.startsWith("Não");
 
     if (recusa) {
@@ -150,7 +156,9 @@ const interacoes = criarSistemaInteracoes({
     const ferramenta = FERRAMENTA_POR_PECA[idPeca];
     if (ferramenta) ferramentaRecente = { id: ferramenta, em: performance.now() };
 
-    if (feedbackMissao !== "acerto" && feedbackMissao !== "erro") audio.clique();
+    if (feedbackMissao !== "acerto" && feedbackMissao !== "erro") {
+      audio.efeito(alvo?.userData?.som ?? "clique");
+    }
     ui.inventario(calcularInventario(missoes?.passo ?? null));
   }
 });
@@ -165,48 +173,43 @@ const FERRAMENTAS = [
   { id: "lima", sigla: "LM", nome: "Lima" },
   { id: "martelo", sigla: "MT", nome: "Martelo" },
   { id: "paquimetro", sigla: "PQ", nome: "Paquímetro" },
-  { id: "grampo", sigla: "GR", nome: "Grampo C" }
+  { id: "grampo", sigla: "GR", nome: "Grampo C" },
+  { id: "broca", sigla: "BR", nome: "Broca" }
 ];
 
 const FERRAMENTA_POR_PECA = {
-  lima_bancada: "lima",
-  lima_bancada_central: "lima",
-  martelo_bancada: "martelo",
-  paquimetro_ajustagem: "paquimetro",
-  grampo_c_ajustagem: "grampo",
   mandril_furadeira: "chave",
   mandril_torno: "chave",
-  morsa_bancada_1: "peca",
-  morsa_bancada_senai: "peca",
-  morsa_azul_ajustagem: "peca",
-  morsa_frontal_esquerda: "peca",
-  mesa_cnc: "peca",
-  mesa_furadeira: "peca"
+  alavanca_porta_ferramenta: "chave",
+  volante_medio_torno: "chave",
+  volante_superior_torno: "chave",
+  volante_avanco_torno: "chave",
+  morsa_morsas_1_1: "peca",
+  tampo_morsas_1: "peca",
+  alavanca_prensa: "peca",
+  base_prensa: "peca",
+  broca_cnc: "broca",
+  broca_furadeira: "broca",
+  Broca_ou_grupo_01: "broca"
 };
 
 function calcularInventario(passo) {
   const cnc = interacoes.estado("cnc") ?? {};
   const torno = interacoes.estado("torno") ?? {};
-  const bancada = interacoes.estado("bancada_extra_longa") ?? {};
-  const senai = interacoes.estado("bancada_central_senai") ?? {};
-  const ajustagem = interacoes.estado("bancada_ajustagem") ?? {};
+  const fur = interacoes.estado("furadeira") ?? {};
 
   const agora = performance.now();
   const recente = agora - ferramentaRecente.em < 12000 ? ferramentaRecente.id : null;
   const dica = FERRAMENTA_POR_PECA[passo?.idPeca] ?? null;
 
-  const morsas = Object.values(bancada.morsas ?? {});
-
   const ativos = {
-    peca: Boolean(
-      cnc.peca || torno.mandril || senai.morsa || ajustagem.morsa ||
-      morsas.some(Boolean)
-    ),
-    chave: recente === "chave" || dica === "chave",
+    peca: recente === "peca" || dica === "peca",
+    chave: recente === "chave" || dica === "chave" || Boolean(torno.girando || fur.ligada),
     lima: recente === "lima" || dica === "lima",
     martelo: recente === "martelo" || dica === "martelo",
-    paquimetro: Boolean(ajustagem.paquimetro) || recente === "paquimetro" || dica === "paquimetro",
-    grampo: Boolean(ajustagem.grampo) || recente === "grampo" || dica === "grampo"
+    paquimetro: recente === "paquimetro" || dica === "paquimetro",
+    grampo: recente === "grampo" || dica === "grampo",
+    broca: recente === "broca" || dica === "broca" || Boolean(cnc.ciclo || fur.ligada)
   };
 
   return FERRAMENTAS.map((ferramenta) => ({
@@ -464,18 +467,17 @@ const controlesVR = criarControlesVR({
 // ---------- MENUS ----------
 function qualidadeGrafica() {
   if (renderer.xr.isPresenting) return "baixa";
+  if (tipoDispositivo() === "mobile") return "baixa";
 
-  const escolhida = preferencias.qualidade ?? "equilibrada";
-  if (tipoDispositivo() === "mobile") {
-    return "baixa";
-  }
-  return escolhida;
+  return preferencias.qualidade ?? "equilibrada";
 }
 
 function ajustarQualidade(modo = modoAtual(renderer)) {
-  aplicarQualidade(renderer, luzesComSombra, modo);
+  const qualidade = qualidadeGrafica();
 
-  if (!preferencias.sombras || modo === "vr") {
+  aplicarQualidade(renderer, luzesComSombra, modo, perfilGpu, qualidade);
+
+  if (!preferencias.sombras || modo === "vr" || qualidade === "baixa" || perfilGpu.software) {
     renderer.shadowMap.enabled = false;
     for (const luz of luzesComSombra) luz.castShadow = false;
     renderer.shadowMap.needsUpdate = true;
@@ -484,10 +486,13 @@ function ajustarQualidade(modo = modoAtual(renderer)) {
   mats.sombraContato.opacity = renderer.shadowMap.enabled ? 0.1 : 0.24;
 
   posProcessamento?.setSize(window.innerWidth, window.innerHeight);
-  posProcessamento?.setQualidade(qualidadeGrafica());
+  posProcessamento?.setQualidade(qualidade);
 }
 
+let orcamentoAplicado = false;
+
 function aplicarPreferencias(config) {
+  const anterior = preferencias;
   preferencias = { ...preferencias, ...config };
 
   audio.definirVolume(preferencias.volume);
@@ -496,7 +501,16 @@ function aplicarPreferencias(config) {
   controlesPC.controles.pointerSpeed = preferencias.sensibilidade;
   CONFIG.sensibilidadeToque = 0.0045 * preferencias.sensibilidade;
 
-  ajustarQualidade(modoAtual(renderer));
+  // Volume e sensibilidade chegam a cada movimento do slider; recriar mapas de
+  // sombra e passes nesse ritmo travava a interface. Só a qualidade reaplica.
+  if (
+    !orcamentoAplicado ||
+    anterior.qualidade !== preferencias.qualidade ||
+    anterior.sombras !== preferencias.sombras
+  ) {
+    orcamentoAplicado = true;
+    ajustarQualidade(modoAtual(renderer));
+  }
 }
 
 function travarMouse() {
@@ -625,13 +639,21 @@ function sairDoJogo() {
 menus = criarMenus({
   missoes,
   audio,
+  // Sem GPU dedicada o padrão é o modo Baixa (efeitos mínimos) para não
+  // abrir o jogo em 2 fps; a resolução continua nítida.
+  configPadrao: {
+    qualidade: perfilGpu.software ? "baixa" : "alta",
+    sombras: !perfilGpu.software
+  },
   aoIniciarModo: iniciarSessao,
   aoPausar: pausarJogo,
   aoRetomar: retomarJogo,
   aoReiniciar: reiniciarJogo,
   aoProximaMissao: proximaEtapa,
   aoSair: sairDoJogo,
-  aoAplicarConfig: aplicarPreferencias
+  aoAplicarConfig: aplicarPreferencias,
+  // Troca manual do usuário: segura o ajuste automático por 20 s.
+  aoEscolherQualidade: () => { qualidadeManualEm = performance.now(); }
 });
 
 aplicarPreferencias(menus.config);
@@ -654,7 +676,7 @@ async function carregarMaquinas() {
     ui.carregando(`Carregando as máquinas... ${pct}% (${Math.round(evento.loaded / 1048576)} MB)`);
   });
 
-  const resultado = dividirSceneGlb(gltf.scene, { pai: maquinas });
+  const resultado = dividirOficina(gltf.scene, { pai: maquinas, clipes: gltf.animations });
 
   let drawCalls = 0;
   let pecas = 0;
@@ -675,22 +697,12 @@ async function carregarMaquinas() {
       sombrasContato.add(sombra);
     }
 
-    if (montada.id === "furadeira") furadeira = criarFuradeira(montada);
+    interacoes.registrar(montada);
+    alvos.push(...montada.interativas);
 
-    animacoes.registrar(montada);
-    interacoes.registrar(montada, {
-      furadeira: montada.id === "furadeira" ? furadeira : null
-    });
-
-    // Modelo de corpo único não tem peça interativa: fora do raycast, que a
-    // cada quadro varreria milhões de triângulos à toa.
-    if (!montada.modeloSimples) {
-      montada.grupo.traverse((obj) => {
-        if (obj.isMesh) alvos.push(obj);
-      });
-    }
     console.log(
       `[${montada.id}] ${montada.meshesOriginais} meshes -> ${montada.drawCalls} draw calls · ` +
+      `${montada.interativas.length} peças interativas · ` +
       `${montada.dimensoes.toArray().map((v) => v.toFixed(2)).join(" x ")} m`
     );
   }
@@ -700,13 +712,20 @@ async function carregarMaquinas() {
   }
 
   atmosfera.ajustarMateriais(maquinas);
+  // Anisotropia no galpão inteiro: piso, paredes e as máquinas recém-chegadas.
+  atmosfera.ajustarTexturas(scene, perfilGpu.software ? 2 : 8);
+
+  // Com o render pausado atrás dos menus, a primeira partida pagaria a
+  // compilação de todos os shaders de uma vez. Compila agora, na tela de carga.
+  renderer.compile(scene, camera);
+  posProcessamento?.render();
 
   const resumo = interacoes.resumo();
   console.log(
     `[máquinas] ${resultado.maquinas.length} máquinas, ${pecas} peças de missão, ${drawCalls} draw calls.`
   );
   console.log(
-    `[interações] ${resumo.maquinas} máquinas, ${resumo.mecanismos} rigs, ${resumo.acoes} ações.`
+    `[interações] ${resumo.maquinas} máquinas, ${resumo.pecas} alvos, ${resumo.acoes} ações.`
   );
 
   ui.ocultarCarregamento();
@@ -767,32 +786,24 @@ renderer.xr.addEventListener("sessionend", () => {
 function sincronizarAudioMaquinas() {
   const cnc = interacoes.estado("cnc") ?? {};
   const torno = interacoes.estado("torno") ?? {};
-  const esteira = interacoes.estado("esteira") ?? {};
   const fur = interacoes.estado("furadeira") ?? {};
-  const clp = interacoes.estado("clp") ?? {};
+  const prensa = interacoes.estado("prensa") ?? {};
 
   audio.sincronizar([
     { id: "cnc", ativo: Boolean(cnc.ciclo && !cnc.emergencia) },
     { id: "torno", ativo: Boolean(torno.girando && !torno.emergencia) },
-    { id: "esteira", ativo: Boolean(esteira.motor && !esteira.emergencia) },
-    { id: "furadeira", ativo: Boolean(fur.ligada) },
-    { id: "clp", ativo: Boolean(clp.energizado && clp.rele && !clp.emergencia) }
+    { id: "furadeira", ativo: Boolean(fur.ligada && !fur.emergencia) },
+    { id: "prensa", ativo: Boolean(prensa.prensando) }
   ]);
 }
 
 // ---------- REDIMENSIONAMENTO ----------
-configurarRedimensionamento(renderer, camera, luzesComSombra);
+configurarRedimensionamento(renderer, camera);
 ajustarQualidade(tipoDispositivo());
 
-window.addEventListener("resize", () => {
-  posProcessamento?.setSize(window.innerWidth, window.innerHeight);
-  posProcessamento?.setQualidade(qualidadeGrafica());
-
-  if (!preferencias.sombras) {
-    renderer.shadowMap.enabled = false;
-    for (const luz of luzesComSombra) luz.castShadow = false;
-  }
-});
+// O redimensionamento muda a altura da janela e, com ela, o alvo de resolução
+// do modo (1080p/900p), então reaplica o orçamento inteiro.
+window.addEventListener("resize", () => ajustarQualidade(modoAtual(renderer)));
 
 // Um único gesto destrava o AudioContext; o menu já faz isso, esta é a rede.
 window.addEventListener("pointerdown", () => audio.iniciar(), { once: true });
@@ -819,9 +830,68 @@ const contextoMovimento = {
 
 let acumuladorAudio = 0;
 let acumuladorInventario = 0;
+let acumuladorSombra = 0;
+
+// ---------- PROTEÇÃO DE DESEMPENHO ----------
+// Se a cena sustentar menos de 24 fps em dois intervalos seguidos, cai um
+// degrau de qualidade (Alta -> Média -> Baixa) e avisa. Sem isso, escolher
+// "Alta" numa GPU fraca deixava o jogo em câmera lenta até o usuário achar a
+// tela de configurações.
+let amostraInicio = 0;
+let amostraQuadros = 0;
+let amostrasRuins = 0;
+let qualidadeManualEm = 0;
+
+function medirDesempenho(agora, ativo) {
+  if (!ativo) {
+    amostraInicio = 0;
+    amostraQuadros = 0;
+    return;
+  }
+
+  if (!amostraInicio) {
+    amostraInicio = agora;
+    amostraQuadros = 0;
+    return;
+  }
+
+  amostraQuadros += 1;
+  const decorrido = agora - amostraInicio;
+  if (decorrido < 4000) return;
+
+  const fps = (amostraQuadros * 1000) / decorrido;
+  amostraInicio = agora;
+  amostraQuadros = 0;
+
+  if (fps >= 24) {
+    amostrasRuins = 0;
+    return;
+  }
+
+  if (agora - qualidadeManualEm < 20000) return;
+
+  amostrasRuins += 1;
+  if (amostrasRuins < 2) return;
+  amostrasRuins = 0;
+
+  const atual = menus?.config.qualidade;
+  const proxima =
+    atual === "alta" ? "equilibrada" : atual === "equilibrada" ? "baixa" : null;
+  if (!proxima) return;
+
+  menus.definirQualidade(proxima);
+  ui.mensagem(
+    `Desempenho abaixo de 24 fps — qualidade reduzida para ${
+      proxima === "equilibrada" ? "Média" : "Baixa"
+    }.`,
+    6000
+  );
+}
 
 function animar() {
-  const delta = Math.min(relogio.getDelta(), 0.05);
+  // O passo de locomoção é subdividido (input.js), então aceitar até 0,5 s
+  // mantém a velocidade certa mesmo em ~2 fps sem risco de atravessar colisores.
+  const delta = Math.min(relogio.getDelta(), 0.5);
 
   const ativoJogo = iniciado && jogando && !pausado;
 
@@ -850,7 +920,9 @@ function animar() {
       if (!estavaAndando) distanciaPassos = 1;
 
       distanciaPassos += andou;
-      bobFase += delta * (entrada.corrida ? 12 : 7.5);
+      // Em quadro longo o balanço vira tremor de altura: só anima a cabeça
+      // quando o quadro é curto o bastante para a onda ser percebida.
+      if (delta < 0.12) bobFase += delta * (entrada.corrida ? 12 : 7.5);
 
       const limite = entrada.corrida ? 0.72 : 1;
 
@@ -865,9 +937,8 @@ function animar() {
     estavaAndando = andando;
 
     if (!renderer.xr.isPresenting) {
-      const alvoY =
-        CONFIG.alturaCamera +
-        (andando ? Math.sin(bobFase) * 0.028 : 0);
+      const balanco = andando && delta < 0.12 ? Math.sin(bobFase) * 0.028 : 0;
+      const alvoY = CONFIG.alturaCamera + balanco;
 
       camera.position.y +=
         (alvoY - camera.position.y) * Math.min(1, delta * 10);
@@ -908,7 +979,26 @@ function animar() {
     ativoJogo && Boolean(missoes.passo)
   );
 
-  posProcessamento.render();
+  // Sombras: a cena é estática; refazer o mapa todo quadro custa um passe de
+  // geometria inteiro. Atualizar ~3x por segundo acompanha as peças animadas.
+  acumuladorSombra += delta;
+  if (acumuladorSombra >= 0.35) {
+    acumuladorSombra = 0;
+    if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+  }
+
+  // Com uma tela de menu aberta o overlay cobre o canvas (fundo quase opaco +
+  // blur); renderizar o 3D ali só gastava GPU. A cena fica congelada atrás.
+  const mostrarCena = renderer.xr.isPresenting || !menus || menus.tela === "nenhuma";
+
+  medirDesempenho(
+    performance.now(),
+    ativoJogo && mostrarCena && !renderer.xr.isPresenting
+  );
+
+  if (mostrarCena) {
+    posProcessamento.render();
+  }
 }
 
 renderer.setAnimationLoop(animar);
@@ -935,10 +1025,9 @@ window.__oficina = {
   missoes,
   alvos,
   entrada,
-  CATALOGO,
+  CATALOGO: CATALOGO_OFICINA,
   painelVR,
   interacoes,
-  animacoes,
   indicadorPasso,
   leitorGamepad,
   controlesVR,
@@ -947,7 +1036,6 @@ window.__oficina = {
   menus,
   simularAlvo,
   iniciarSessao,
-  get furadeira() { return furadeira; },
   get posProcessamento() { return posProcessamento; },
   get jogando() { return jogando; },
   get pausado() { return pausado; }

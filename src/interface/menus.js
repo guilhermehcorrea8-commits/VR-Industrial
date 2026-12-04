@@ -5,7 +5,7 @@
 // Recordes e ajustes ficam no localStorage — o aluno fecha o navegador e
 // reencontra medalhas e preferências na próxima sessão.
 
-const CHAVE_CONFIG = "oficinaVR.config.v1";
+const CHAVE_CONFIG = "oficinaVR.config.v2";
 const CHAVE_MELHORES = "oficinaVR.melhores.v1";
 
 const CONFIG_PADRAO = {
@@ -50,7 +50,9 @@ export function criarMenus({
   aoReiniciar,
   aoProximaMissao,
   aoSair,
-  aoAplicarConfig
+  aoAplicarConfig,
+  aoEscolherQualidade,
+  configPadrao
 } = {}) {
   const $ = (seletor) => document.querySelector(seletor);
 
@@ -89,7 +91,7 @@ export function criarMenus({
     pausaBtn: $("#btn-pausa")
   };
 
-  let config = lerJSON(CHAVE_CONFIG, CONFIG_PADRAO);
+  let config = lerJSON(CHAVE_CONFIG, { ...CONFIG_PADRAO, ...configPadrao });
   let tela = "nenhuma";
   let pausado = false;
   let emJogo = false;
@@ -536,6 +538,7 @@ export function criarMenus({
   el.confQualidade?.addEventListener("change", () => {
     config.qualidade = el.confQualidade.value;
     aplicarConfig();
+    aoEscolherQualidade?.(config.qualidade);
   });
 
   el.confMudo?.addEventListener("change", () => {
@@ -588,6 +591,13 @@ export function criarMenus({
     get pausado() { return pausado; },
     get emJogo() { return emJogo; },
     get tela() { return tela; },
-    get config() { return { ...config }; }
+    get config() { return { ...config }; },
+    // Usada pela proteção de desempenho do main.js quando o FPS fica baixo.
+    definirQualidade(qualidade) {
+      if (!qualidade || qualidade === config.qualidade) return;
+      config.qualidade = qualidade;
+      if (el.confQualidade) el.confQualidade.value = qualidade;
+      aplicarConfig();
+    }
   };
 }

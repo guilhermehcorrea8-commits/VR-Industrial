@@ -11,6 +11,7 @@ const PERFIS = {
   torno:     { freq: 61,  tipo: "sawtooth", ganho: 0.019, agudo: 0 },
   esteira:   { freq: 46,  tipo: "square",   ganho: 0.016, agudo: 0 },
   furadeira: { freq: 98,  tipo: "sawtooth", ganho: 0.014, agudo: 620, ganhoAgudo: 0.006 },
+  prensa:    { freq: 42,  tipo: "sine",     ganho: 0.014, agudo: 0 },
   clp:       { freq: 118, tipo: "sine",     ganho: 0.007, agudo: 0 },
   padrao:    { freq: 70,  tipo: "sawtooth", ganho: 0.012, agudo: 0 }
 };
@@ -281,6 +282,47 @@ export function criarAudio(opcoes = {}) {
     }
   }
 
+  // Efeitos curtos das peças da oficina. O tipo vem do userData.som da caixa
+  // de seleção, então porta, gaveta, ferramenta e botão soam diferente.
+  function efeito(tipo) {
+    if (!pronto || pausado) return;
+
+    switch (tipo) {
+      case "porta":
+        ruidoCurto({ duracao: 0.16, freq: 420, ganho: 0.05, q: 0.7 });
+        tom({ freq: 150, freqFinal: 92, tipo: "sine", duracao: 0.18, ganho: 0.032 });
+        break;
+      case "gaveta":
+        ruidoCurto({ duracao: 0.22, freq: 300, ganho: 0.055, q: 0.6 });
+        tom({ freq: 96, freqFinal: 68, tipo: "sine", duracao: 0.22, ganho: 0.038 });
+        break;
+      case "ferramenta":
+        ruidoCurto({ duracao: 0.045, freq: 3200, ganho: 0.04, q: 1.8 });
+        tom({ freq: 2100, freqFinal: 1600, tipo: "triangle", duracao: 0.07, ganho: 0.018 });
+        break;
+      case "botao":
+        tom({ freq: 640, freqFinal: 470, tipo: "square", duracao: 0.06, ganho: 0.032 });
+        break;
+      case "alavanca":
+        ruidoCurto({ duracao: 0.07, freq: 820, ganho: 0.05, q: 1.2 });
+        tom({ freq: 220, freqFinal: 138, tipo: "triangle", duracao: 0.12, ganho: 0.034 });
+        break;
+      case "volante":
+        ruidoCurto({ duracao: 0.12, freq: 520, ganho: 0.04, q: 0.9 });
+        tom({ freq: 180, freqFinal: 118, tipo: "sine", duracao: 0.16, ganho: 0.028 });
+        break;
+      case "prensa":
+        tom({ freq: 72, freqFinal: 44, tipo: "sine", duracao: 0.5, ganho: 0.085 });
+        ruidoCurto({ duracao: 0.18, freq: 200, ganho: 0.05, q: 0.6 });
+        break;
+      case "emergencia":
+        alerta();
+        break;
+      default:
+        clique();
+    }
+  }
+
   function conclusao() {
     if (!pronto) return;
     const notas = [523.25, 659.25, 783.99, 1046.5];
@@ -398,6 +440,7 @@ export function criarAudio(opcoes = {}) {
     pausar,
     retomar,
     clique,
+    efeito,
     acerto,
     erro,
     alerta,

@@ -80,8 +80,6 @@ export function atualizarJogador(jogador, camera, entrada, delta, contexto) {
   }
   if (magnitude < 0.02) return;
 
-  const passo = (entrada.corrida ? velocidade * 1.65 : velocidade) * delta;
-
   // Direção da cabeça do usuário projetada no plano do chão.
   camera.getWorldDirection(frente);
   frente.y = 0;
@@ -90,21 +88,37 @@ export function atualizarJogador(jogador, camera, entrada, delta, contexto) {
 
   lateral.crossVectors(frente, SUPO).normalize(); // aponta para a direita
 
-  const x0 = jogador.position.x;
-  const z0 = jogador.position.z;
+  const distancia = (entrada.corrida ? velocidade * 1.65 : velocidade) * delta;
+  const direcaoX = frente.x * fx + lateral.x * lx;
+  const direcaoZ = frente.z * fx + lateral.z * lx;
 
-  const dx = frente.x * fx * passo + lateral.x * lx * passo;
-  const dz = frente.z * fx * passo + lateral.z * lx * passo;
+  // Em subpassos de 12 cm: com quadro longo (GPU de software ou pico de
+  // carga) o delta grande não vira câmera lenta nem faz o corpo atravessar
+  // colisores — o deslocamento total por segundo continua o mesmo.
+  const PASSO_MAX = 0.12;
+  let restante = distancia;
+  let x = jogador.position.x;
+  let z = jogador.position.z;
 
-  let nx = THREE.MathUtils.clamp(x0 + dx, limites.x[0], limites.x[1]);
-  let nz = THREE.MathUtils.clamp(z0 + dz, limites.z[0], limites.z[1]);
+  while (restante > 1e-6) {
+    const passo = Math.min(restante, PASSO_MAX);
+    restante -= passo;
 
-  // Eixos separados: encostar numa parede mantém o deslize ao longo dela.
-  if (colide(nx, z0, colisores, raio)) nx = x0;
-  if (colide(x0, nz, colisores, raio)) nz = z0;
-  if (colide(nx, nz, colisores, raio)) { nx = x0; nz = z0; }
+    let nx = THREE.MathUtils.clamp(x + direcaoX * passo, limites.x[0], limites.x[1]);
+    let nz = THREE.MathUtils.clamp(z + direcaoZ * passo, limites.z[0], limites.z[1]);
 
-  jogador.position.set(nx, 0, nz);
+    // Eixos separados: encostar numa parede mantém o deslize ao longo dela.
+    if (colide(nx, z, colisores, raio)) nx = x;
+    if (colide(x, nz, colisores, raio)) nz = z;
+    if (colide(nx, nz, colisores, raio)) { nx = x; nz = z; }
+
+    if (nx === x && nz === z) break;
+
+    x = nx;
+    z = nz;
+  }
+
+  jogador.position.set(x, 0, z);
 }
 
 export { frente, lateral };

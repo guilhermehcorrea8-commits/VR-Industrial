@@ -2,14 +2,20 @@ import * as THREE from "three";
 
 // Orçamento de renderização por dispositivo. O Quest não segura as mesmas
 // configurações de um desktop, então o modo é reavaliado ao entrar e ao sair do XR.
+// A nitidez é prioridade: nenhum preset no desktop renderiza abaixo do pixel
+// nativo. O desempenho vem de menos efeitos, não de imagem borrada.
 const ORCAMENTOS = {
   desktop: {
-    pixelRatioMax: 1.15,
     sombras: true,
+    mapaSombra: 2048
+  },
+  desktopLimitado: {
+    // GPU de software (WARP/SwiftShader): sem sombras dinâmicas.
+    sombras: false,
     mapaSombra: 1024
   },
   mobile: {
-    pixelRatioMax: 0.75,
+    pixelRatioMax: 1.5,
     sombras: false,
     mapaSombra: 512
   },
@@ -20,18 +26,77 @@ const ORCAMENTOS = {
   }
 };
 
-export function criarRenderizador() {
+let perfilCache = null;
+
+// Sonda o adaptador antes de criar o WebGLRenderer: o MSAA precisa ser decidido
+// no construtor e é caríssimo quando a rasterização cai para a CPU.
+export function sondaGpu() {
+  if (perfilCache) return perfilCache;
+
+  let nome = "desconhecida";
+  let software = false;
+
+  try {
+    const canvas = document.createElement("canvas");
+    const gl =
+      canvas.getContext("webgl2", { powerPreference: "high-performance" }) ||
+      canvas.getContext("webgl");
+
+    if (gl) {
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      nome = String(
+        info
+          ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL)
+          : gl.getParameter(gl.RENDERER) || nome
+      );
+      software = /basic render driver|swiftshader|llvmpipe|softpipe|software adapter|software rasterizer|microsoft basic/i.test(nome);
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+  } catch {
+    // Sem sonda o jogo segue com o orçamento de desktop normal.
+  }
+
+  perfilCache = { nome, software };
+  return perfilCache;
+}
+
+export function criarRenderizador(perfil = sondaGpu()) {
   const renderer = new THREE.WebGLRenderer({
-    antialias: !window.matchMedia?.("(pointer: coarse)").matches,
-    powerPreference: "high-performance"
+    antialias:
+      !perfil.software &&
+      !window.matchMedia?.("(pointer: coarse)").matches,
+    powerPreference: "high-performance",
+    stencil: false
   });
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.04;
   renderer.xr.enabled = true;
 
   return renderer;
+}
+
+// Resolução interna por modo. No desktop nunca fica abaixo do pixel nativo;
+// o preset alta ainda persegue 1080p mesmo em janelas menores (supersampling),
+// e o média persegue 900p. Assim nenhum modo "pixeliza" a tela.
+export function pixelRatioPara(qualidade = "equilibrada", modo = "desktop") {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+  if (modo === "vr") return Math.min(dpr, ORCAMENTOS.vr.pixelRatioMax);
+  if (modo === "mobile") return Math.min(dpr, ORCAMENTOS.mobile.pixelRatioMax);
+
+  const altura = Math.max(1, window.innerHeight);
+
+  if (qualidade === "alta") {
+    return Math.min(Math.max(dpr, 1080 / altura), 2.5);
+  }
+
+  if (qualidade === "equilibrada") {
+    return Math.min(Math.max(dpr, 900 / altura), 2.5);
+  }
+
+  return dpr;
 }
 
 export function tipoDispositivo() {
@@ -43,27 +108,46 @@ export function modoAtual(renderer) {
   return renderer.xr.isPresenting ? "vr" : tipoDispositivo();
 }
 
+function orcamentoPara(modo, perfil) {
+  if (modo === "desktop" && perfil?.software) return ORCAMENTOS.desktopLimitado;
+  return ORCAMENTOS[modo] || ORCAMENTOS.desktop;
+}
+
 // Reaplica o orçamento do modo corrente. `luzes` são as DirectionalLight que
 // possuem shadow.mapSize; PointLights do teto não projetam sombra.
-export function aplicarQualidade(renderer, luzes = [], modo = modoAtual(renderer)) {
-  const orcamento = ORCAMENTOS[modo] || ORCAMENTOS.desktop;
+export function aplicarQualidade(
+  renderer,
+  luzes = [],
+  modo = modoAtual(renderer),
+  perfil = sondaGpu(),
+  qualidade = "equilibrada"
+) {
+  const orcamento = orcamentoPara(modo, perfil);
+  const sombras = orcamento.sombras && qualidade !== "baixa";
 
-  renderer.setPixelRatio(
-    Math.min(window.devicePixelRatio || 1, orcamento.pixelRatioMax)
-  );
+  renderer.setPixelRatio(pixelRatioPara(qualidade, modo));
 
-  renderer.shadowMap.enabled = orcamento.sombras;
+  const mapaSombra =
+    modo === "desktop" && !perfil.software
+      ? qualidade === "alta" ? 2048 : 1024
+      : orcamento.mapaSombra;
+
+  renderer.shadowMap.enabled = sombras;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // O refit de sombra desenha a cena inteira no mapa; com a oficina estática
+  // só valem atualizações periódicas (pedidas pelo loop) — economiza um passe
+  // completo de geometria por quadro em GPU dedicada.
+  renderer.shadowMap.autoUpdate = false;
 
   for (const luz of luzes) {
-    luz.castShadow = orcamento.sombras;
-    luz.shadow.mapSize.set(orcamento.mapaSombra, orcamento.mapaSombra);
-    luz.shadow.camera.left = -24;
-    luz.shadow.camera.right = 24;
-    luz.shadow.camera.top = 24;
-    luz.shadow.camera.bottom = -24;
+    luz.castShadow = sombras;
+    luz.shadow.mapSize.set(mapaSombra, mapaSombra);
+    luz.shadow.camera.left = -20;
+    luz.shadow.camera.right = 20;
+    luz.shadow.camera.top = 20;
+    luz.shadow.camera.bottom = -20;
     luz.shadow.camera.near = 1;
-    luz.shadow.camera.far = 70;
+    luz.shadow.camera.far = 60;
     luz.shadow.bias = -0.00018;
     luz.shadow.normalBias = 0.035;
     luz.shadow.camera.updateProjectionMatrix();
@@ -77,7 +161,7 @@ export function aplicarQualidade(renderer, luzes = [], modo = modoAtual(renderer
   return orcamento;
 }
 
-export function configurarRedimensionamento(renderer, camera, luzes = []) {
+export function configurarRedimensionamento(renderer, camera) {
   const ajustar = () => {
     if (renderer.xr.isPresenting) return;
 
@@ -86,20 +170,8 @@ export function configurarRedimensionamento(renderer, camera, luzes = []) {
 
     camera.aspect = largura / altura;
     camera.updateProjectionMatrix();
-
-    // Atualiza a resolução sem recriar os mapas de sombra.
-    const modo = modoAtual(renderer);
-    const orcamento = ORCAMENTOS[modo] || ORCAMENTOS.desktop;
-
-    renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio || 1, orcamento.pixelRatioMax)
-    );
-
     renderer.setSize(largura, altura);
   };
-
-  // Configura a qualidade gráfica na inicialização.
-  aplicarQualidade(renderer, luzes);
 
   window.addEventListener("resize", ajustar);
   window.addEventListener("orientationchange", ajustar);
