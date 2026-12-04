@@ -17,34 +17,28 @@ import {
 
 // Carregador da oficina nova.
 //
-// O scene.glb atual é um conjunto de nove blocos independentes, cada um com
-// seus próprios eixos de animação. Este arquivo reconhece cada bloco, leva o
-// conjunto para o seu posto dentro do galpão e pendura os controladores nas
-// peças que já têm pivô autoral. A geometria de cada máquina não é alterada:
-// o LAYOUT só translada, gira e escala o nó raiz, mantendo todas as peças e
-// animações.
+// Cada modelo é carregado do seu próprio GLB. Este arquivo reconhece os blocos,
+// leva cada máquina ao seu posto no galpão e pendura os controladores nas peças
+// que já têm pivô autoral. A geometria não é alterada: o LAYOUT só translada,
+// gira e escala o nó raiz, mantendo as peças e animações.
 
 const CAIXA = new THREE.Box3();
 const VETOR = new THREE.Vector3();
 
-// O arquivo exporta as nove raízes enfileiradas em z ≈ -13, atrás da parede de
-// fundo do galpão (z = -12,5). Este mapa organiza a sala como um laboratório de
-// usinagem: os equipamentos pesados ficam na parede de fundo, lado a lado e
-// voltados para o corredor central; as bancadas de trabalho ocupam as paredes
-// laterais, com as gavetas abrindo para dentro da sala. A escala de 1,3 dá
-// presença de máquina real sem esbarrar nas paredes; a geometria de cada bloco
-// continua intacta.
+// As máquinas ficam alinhadas à esquerda e as bancadas à direita, voltadas
+// para o corredor central. As escalas individuais aproximam a altura das
+// máquinas e o comprimento das bancadas, sem alterar a geometria dos modelos.
 const LAYOUT = {
-  cnc: { x: -5.98, z: -9.0, rotY: 0, escala: 1.3 },
-  torno: { x: -1.51, z: -9.0, rotY: 0, escala: 1.3 },
-  furadeira: { x: 2.4, z: -9.0, rotY: 0, escala: 1.3 },
-  prensa: { x: 6.14, z: -9.0, rotY: 0, escala: 1.3 },
+  cnc: { x: -7.3, z: -8.1, rotY: Math.PI / 2, escala: 1.74 },
+  torno: { x: -7.3, z: -2.7, rotY: Math.PI / 2, escala: 1.43 },
+  furadeira: { x: -7.3, z: 2.7, rotY: Math.PI / 2, escala: 1.2 },
+  prensa: { x: -7.3, z: 8.1, rotY: Math.PI / 2, escala: 1.18 },
 
-  bancada_industrial: { x: -8.9, z: -5.5, rotY: Math.PI / 2, escala: 1.3 },
-  bancada_armarios: { x: -8.9, z: 0.0, rotY: Math.PI / 2, escala: 1.3 },
-  bancada_morsas_1: { x: -8.9, z: 4.0, rotY: Math.PI / 2, escala: 1.3 },
-  bancada_morsas_2: { x: -8.9, z: 8.0, rotY: Math.PI / 2, escala: 1.3 },
-  bancada_morsas_3: { x: 8.9, z: 6.2, rotY: -Math.PI / 2, escala: 1.3 }
+  bancada_industrial: { x: 7.3, z: -8.7, rotY: -Math.PI / 2, escala: 0.75 },
+  bancada_armarios: { x: 7.3, z: -4.35, rotY: -Math.PI / 2, escala: 1.3 },
+  bancada_morsas_1: { x: 7.3, z: 0, rotY: -Math.PI / 2, escala: 1.35 },
+  bancada_morsas_2: { x: 7.3, z: 4.35, rotY: -Math.PI / 2, escala: 1.35 },
+  bancada_morsas_3: { x: 7.3, z: 8.7, rotY: -Math.PI / 2, escala: 1.35 }
 };
 
 function posicionar(root, destino) {
@@ -1168,7 +1162,7 @@ export function dividirOficina(cena, { pai, clipes = [] } = {}) {
       id,
       nome,
       root,
-      clipes,
+      clipes: root.userData.clipes ?? clipes,
       indice: contadorMorsas
     };
 

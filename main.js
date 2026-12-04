@@ -28,13 +28,32 @@ import { criarAudio } from "./src/audio/sons.js";
 import { criarMenus } from "./src/interface/menus.js";
 
 const CONFIG = {
-  modelo: "./scene.glb",
   velocidade: 3.4,
   sensibilidadeToque: 0.0045,
   limiteVerticalVisao: 1.35,
   alturaCamera: 1.66,
   posicaoInicial: [0, 0, -0.5]
 };
+
+const MODELOS_OFICINA = [
+  { arquivo: "./src/modelos/cnc-low-poly.glb", raiz: "cnc" },
+  { arquivo: "./src/modelos/torno-low-poly.glb", raiz: "torno" },
+  { arquivo: "./src/modelos/furadeira-de-coluna-low-poly.glb", raiz: "furadeira" },
+  { arquivo: "./src/modelos/prensa-manual-low-poly.glb", raiz: "prensa" },
+  {
+    arquivo: "./src/modelos/bancada-industrial-low-poly.glb",
+    raiz: "bancada-industrial"
+  },
+  {
+    arquivo: "./src/modelos/bancada-low-poly.glb",
+    raiz: "bancada-armarios"
+  },
+  {
+    arquivo: "./src/modelos/bancada-com-morsas-low-poly.glb",
+    raiz: "bancada-morsas",
+    quantidade: 3
+  }
+];
 
 // ---------- NÚCLEO ----------
 const ui = criarUI();
@@ -138,6 +157,7 @@ let ferramentaRecente = { id: null, em: 0 };
 const maquinas = new THREE.Group();
 maquinas.name = "Maquinas";
 scene.add(maquinas);
+let maquinasCarregadas = [];
 
 const sombrasContato = new THREE.Group();
 sombrasContato.name = "SombrasContato";
@@ -476,6 +496,9 @@ function ajustarQualidade(modo = modoAtual(renderer)) {
   const qualidade = qualidadeGrafica();
 
   aplicarQualidade(renderer, luzesComSombra, modo, perfilGpu, qualidade);
+  if (escalaResolucaoAdaptativa < 1) {
+    renderer.setPixelRatio(renderer.getPixelRatio() * escalaResolucaoAdaptativa);
+  }
 
   if (!preferencias.sombras || modo === "vr" || qualidade === "baixa" || perfilGpu.software) {
     renderer.shadowMap.enabled = false;
@@ -490,6 +513,42 @@ function ajustarQualidade(modo = modoAtual(renderer)) {
 }
 
 let orcamentoAplicado = false;
+let escalaResolucaoAdaptativa = 1;
+let acumuladorResolucaoAdaptativa = 0;
+const frustumResolucao = new THREE.Frustum();
+const matrizFrustumResolucao = new THREE.Matrix4();
+const posicaoCameraResolucao = new THREE.Vector3();
+
+function atualizarResolucaoAdaptativa(delta) {
+  if (renderer.xr.isPresenting || !maquinasCarregadas.length) return;
+
+  acumuladorResolucaoAdaptativa += delta;
+  if (acumuladorResolucaoAdaptativa < 0.25) return;
+  acumuladorResolucaoAdaptativa = 0;
+
+  camera.updateMatrixWorld(true);
+  matrizFrustumResolucao.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  frustumResolucao.setFromProjectionMatrix(matrizFrustumResolucao);
+  camera.getWorldPosition(posicaoCameraResolucao);
+
+  const limiteDistancia = escalaResolucaoAdaptativa < 1 ? 8 : 10;
+  const maquinaEmDetalhe = maquinasCarregadas.some(
+    ({ colisor }) =>
+      frustumResolucao.intersectsBox(colisor) &&
+      colisor.distanceToPoint(posicaoCameraResolucao) <= limiteDistancia
+  );
+  const novaEscala = maquinaEmDetalhe ? 1 : 0.72;
+
+  if (novaEscala === escalaResolucaoAdaptativa) return;
+
+  // O WebGLRenderer não oferece resolução por objeto; reduz o pixel ratio da
+  // cena toda até uma máquina estar próxima e dentro do campo de visão.
+  renderer.setPixelRatio(
+    renderer.getPixelRatio() * novaEscala / escalaResolucaoAdaptativa
+  );
+  escalaResolucaoAdaptativa = novaEscala;
+  posProcessamento?.setSize(window.innerWidth, window.innerHeight);
+}
 
 function aplicarPreferencias(config) {
   const anterior = preferencias;
@@ -668,15 +727,53 @@ posProcessamento = criarPosProcessamento({
 // ---------- CARREGAMENTO DAS MÁQUINAS ----------
 async function carregarMaquinas() {
   const loader = new GLTFLoader();
+  const progresso = MODELOS_OFICINA.map(() => ({ carregado: 0, total: 0 }));
+  let concluidos = 0;
 
-  ui.carregando("Abrindo o arquivo de máquinas...");
-  const gltf = await loader.loadAsync(CONFIG.modelo, (evento) => {
-    if (!evento.lengthComputable || !evento.total) return;
-    const pct = Math.round((evento.loaded / evento.total) * 100);
-    ui.carregando(`Carregando as máquinas... ${pct}% (${Math.round(evento.loaded / 1048576)} MB)`);
-  });
+  function atualizarProgresso() {
+    const carregado = progresso.reduce((soma, item) => soma + item.carregado, 0);
+    const total = progresso.reduce((soma, item) => soma + item.total, 0);
+    const totalConhecido = progresso.every((item) => item.total > 0);
+    const detalhe = totalConhecido
+      ? `${Math.round((carregado / total) * 100)}% (${Math.round(carregado / 1048576)} MB)`
+      : `${concluidos}/${MODELOS_OFICINA.length} arquivos`;
+    ui.carregando(`Carregando modelos das máquinas... ${detalhe}`);
+  }
 
-  const resultado = dividirOficina(gltf.scene, { pai: maquinas, clipes: gltf.animations });
+  ui.carregando("Carregando os modelos das máquinas...");
+  const carregados = await Promise.all(
+    MODELOS_OFICINA.map(async (modelo, indice) => {
+      const gltf = await loader.loadAsync(modelo.arquivo, (evento) => {
+        progresso[indice] = {
+          carregado: evento.loaded,
+          total: evento.lengthComputable ? evento.total : 0
+        };
+        atualizarProgresso();
+      });
+
+      concluidos += 1;
+      if (progresso[indice].total > 0) {
+        progresso[indice].carregado = progresso[indice].total;
+      }
+      atualizarProgresso();
+      return { modelo, gltf };
+    })
+  );
+
+  const cenaModelos = new THREE.Group();
+  for (const { modelo, gltf } of carregados) {
+    const quantidade = modelo.quantidade ?? 1;
+    for (let indice = 0; indice < quantidade; indice += 1) {
+      const instancia = new THREE.Group();
+      instancia.name = modelo.raiz;
+      instancia.userData.clipes = gltf.animations;
+      instancia.add(gltf.scene.clone(true));
+      cenaModelos.add(instancia);
+    }
+  }
+
+  const resultado = dividirOficina(cenaModelos, { pai: maquinas });
+  maquinasCarregadas = resultado.maquinas;
 
   let drawCalls = 0;
   let pecas = 0;
@@ -750,6 +847,10 @@ renderer.xr.addEventListener("sessionstart", () => {
 
   audio.iniciar();
   atmosfera.definirPoeira(false);
+  if (escalaResolucaoAdaptativa < 1) {
+    renderer.setPixelRatio(renderer.getPixelRatio() / escalaResolucaoAdaptativa);
+    escalaResolucaoAdaptativa = 1;
+  }
   ajustarQualidade("vr");
   leitorGamepad.reset();
 
@@ -810,11 +911,11 @@ window.addEventListener("pointerdown", () => audio.iniciar(), { once: true });
 
 // ---------- INÍCIO ----------
 carregarMaquinas().catch((erro) => {
-  console.error("[máquinas] scene.glb não carregou", erro);
+  console.error("[máquinas] não foi possível carregar os modelos individuais", erro);
   ui.ocultarCarregamento();
   ui.status("Falha ao carregar as máquinas");
   ui.mensagem(
-    "Não foi possível abrir o scene.glb. Sirva o projeto por http://localhost e confira o arquivo ao lado do index.html.",
+    "Não foi possível carregar os modelos em src/modelos. Sirva o projeto por http://localhost e confira se os arquivos estão disponíveis.",
     9000
   );
 });
@@ -978,6 +1079,7 @@ function animar() {
     delta,
     ativoJogo && Boolean(missoes.passo)
   );
+  atualizarResolucaoAdaptativa(delta);
 
   // Sombras: a cena é estática; refazer o mapa todo quadro custa um passe de
   // geometria inteiro. Atualizar ~3x por segundo acompanha as peças animadas.

@@ -2,8 +2,8 @@
 
 Simulador de treinamento industrial para realidade virtual. Reproduz o galpão da
 metalurgia do **SENAI Mecatrônica — Caxias do Sul** a partir de cinco fotos de
-referência e carrega as máquinas reais do arquivo `scene.glb`. O jogo tem menu
-principal, seleção de treinamentos, tour completo, modo livre, HUD de objetivos,
+referência e carrega cada máquina do seu modelo GLB em `src/modelos/`. O jogo
+tem menu principal, seleção de treinamentos, tour completo, modo livre, HUD de objetivos,
 pontuação com penalidades, medalhas, avaliação final, pausa, configurações e
 áudio procedural — em PC, celular e VR.
 
@@ -17,7 +17,7 @@ python -m http.server 8000
 Abra <http://localhost:8000/index.html>.
 
 > **Nunca use `file://`.** O projeto depende de módulos ES, `importmap` e do
-> `fetch` do `scene.glb`; além disso o WebXR só é liberado em `localhost` ou
+> `fetch` dos modelos GLB; além disso o WebXR só é liberado em `localhost` ou
 > HTTPS. Para usar o headset, o servidor precisa ser alcançável pela rede do
 > óculos (ex.: `python -m http.server 8000 --bind 0.0.0.0` e acessar
 > `http://<IP-do-PC>:8000` a partir do navegador do Quest).
@@ -31,7 +31,6 @@ Terceiras dependências vêm por CDN (Three.js **r180** via `importmap` em
 index.html          — DOM (telas, HUD, tela de carga, controles mobile), importmap
 style.css           — telas, HUD, cards, estados de menu/VR e responsividade
 main.js             — montagem da cena, loop, seleção, ligação entre módulos
-scene.glb           — as 10 máquinas (1,6 MB)
 src/
   nucleo/
     render.js       — renderer, redimensionamento e orçamento por dispositivo
@@ -97,54 +96,29 @@ Piso, paredes, telhado, vidros e equipamentos de segurança são sólidos: entra
 na lista `colisores` (colisão AABB com deslizamento por eixo) e `selecionaveis`
 (o `Extintor` e o `Armário de emergências` são alvos de missão).
 
-## As máquinas (`scene.glb` → `CATALOGO`)
+## Modelos das máquinas (`src/modelos/`)
 
-O arquivo contém 10 máquinas num só modelo, exportadas com **Z para cima**; a
-rotação para Y-up está queimada nas matrizes dos nós raiz. `dividirSceneGlb()`
-as separa pelo nome dos nós e `montarMaquina()` faz o resto:
+Cada equipamento é carregado do seu próprio arquivo GLB. A bancada de morsas
+usa um único arquivo para criar as três instâncias exibidas na oficina.
 
-| id | nome |
-|----|------|
-| `cnc` | Centro de usinagem CNC |
-| `torno` | Torno mecânico |
-| `esteira` | Esteira transportadora |
-| `furadeira` | Furadeira de coluna |
-| `clp` | Painel de automação CLP |
-| `bancada_extra_longa` | Bancada de ajustagem com quatro morsas |
-| `bancada_central_senai` | Bancada SENAI com armário |
-| `bancada_ajustagem` | Bancada de ajustagem azul |
-| `bancada_central` | Bancada central com quatro morsas |
-| `bancada_prensa` | Bancada com prensa vertical |
+| Arquivo | Equipamento |
+|---------|-------------|
+| `cnc-low-poly.glb` | Centro de usinagem CNC |
+| `torno-low-poly.glb` | Torno mecânico |
+| `furadeira-de-coluna-low-poly.glb` | Furadeira de coluna |
+| `prensa-manual-low-poly.glb` | Prensa manual |
+| `bancada-industrial-low-poly.glb` | Bancada industrial |
+| `bancada-low-poly.glb` | Bancada com armários |
+| `bancada-com-morsas-low-poly.glb` | Três bancadas de morsas |
 
-Cada item do `CATALOGO` lista em `pecas` as **peças interativas** que a missão
-usa (`[nó do modelo, idPeca, rótulo, descrição]`). Essas peças ficam como
-meshes próprias, com `userData.interativo`, `idPeca`, `idEquipamento`,
-`nomeEquipamento` e `descricao`. **Todas as outras meshes do corpo são
-mescladas por material** (`mergeGeometries`, geometria assentada em
-`applyMatrix4(matrixWorld)`), o que derruba o número de draw calls de mais de
-mil para algumas centenas — essencial para o Quest. Resultado medido em
-execução: **80 peças de missão, 235 draw calls, 15 rigs e 67 ações**.
+`carregarMaquinas()` carrega os sete arquivos em paralelo e distribui as raízes
+no galpão. A organização dos modelos e a montagem dos controles ficam em
+`src/cena/maquinasOficina.js`.
 
-Peças listadas em `CATALOGO[].mecanicas` também ficam fora da mescla, mas sem
-`interativo`: são corpo de mecanismo (o cubo e os raios da alavanca, o punção e
-a broca), marcadas com `userData.base` para o módulo do equipamento reconhecê-
-las pelo nome mesmo com sufixo numérico.
-
-As peças de `RIGS` (`src/interacao/rigs.data.js`) seguem a mesma ideia, mas ganham um
-`Group` com nome fixo e pivô calculado da própria caixa — é o que permite
-animá-las sem reexportar o GLB. `montarMaquina()` as mantém fora da mescla e
-`criarRigs()` as reparenta preservando a transformação de mundo.
-
-### scene.glb de um mesh por máquina
-
-Se o `scene.glb` não tiver as peças nomeadas do `CATALOGO` (por exemplo, um
-export com nós `Meshy_AI_...`, um mesh por máquina), `dividirSceneGlb()` cai em
-`montarModelosSimples()` (`src/cena/maquinas.js`): cada modelo é reconhecido
-pelo nome do nó, apoiado no piso, levado ao seu lugar (`MODELOS_SIMPLES`) e
-ganha uma caixa-colisora. As morsas soltas (`bench_vise`) acompanham a bancada
-embaixo delas. Esses corpos não têm peça interativa, ficam fora do raycast e
-não projetam sombra; as missões que dependem de peças nomeadas só funcionam
-com o `scene.glb` que as tem.
+Para adicionar ou trocar um equipamento, atualize a lista `MODELOS_OFICINA` em
+`main.js` e associe sua raiz a uma regra de identificação em
+`src/cena/maquinasOficina.js`. Os nomes dos nós internos precisam corresponder
+às peças usadas pelos controladores daquele equipamento.
 
 ### Visores atravessáveis
 
@@ -344,7 +318,7 @@ nós de rig abaixo, que ficam dentro do grupo da máquina:
 | Furadeira | `Alavanca de avanço`, `Árvore`, `Broca`, `Mesa da furadeira` |
 
 As peças preservadas fora dos rigs (morsas, gavetas, ferramentas, botões)
-também podem receber tracks pelo nome do nó do `scene.glb`. A lista completa de
+também podem receber tracks pelo nome do nó do GLB do equipamento. A lista completa de
 ações emitidas por máquina está em `src/interacao/animacoes.manifest.js`; os nomes dos
 nós, em `src/interacao/rigs.data.js`.
 
@@ -370,7 +344,7 @@ Nada no módulo usa coordenadas decoradas: o pivô é o centro da caixa do
 `FeedHub`, o eixo é o produto vetorial de dois raios e o centro de giro do
 mandril vem da caixa do `ChuckBody`.
 
-O `scene.glb` exporta a árvore já no fim do curso — a broca nasce embaixo da
+O GLB da furadeira exporta a árvore já no fim do curso — a broca nasce embaixo da
 mesa. Por isso o descanso levanta a árvore 15,45 cm e a mesa desce 18 cm (altura
 normal de bancada de furadeira): assim o corte acontece **na** superfície da
 mesa em vez de dentro dela. Os dois grupos são montados no carregamento, antes
