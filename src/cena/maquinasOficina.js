@@ -38,11 +38,17 @@ const LAYOUT = {
   furadeira: { x: -7.3, z: 2.7, rotY: Math.PI / 2, escala: 1.2 },
   prensa: { x: -7.3, z: 8.1, rotY: Math.PI / 2, escala: 1.18 },
 
-  bancada_industrial: { x: 7.3, z: -8.95, rotY: -Math.PI / 2, escala: 1.05 },
-  bancada_armarios: { x: 7.3, z: -4.35, rotY: -Math.PI / 2, escala: 1.3 },
-  bancada_morsas_1: { x: 7.3, z: 0, rotY: -Math.PI / 2, escala: 1.35 },
-  bancada_morsas_2: { x: 7.3, z: 4.35, rotY: -Math.PI / 2, escala: 1.35 },
-  bancada_morsas_3: { x: 7.3, z: 8.7, rotY: -Math.PI / 2, escala: 1.35 }
+  bancada_industrial: { x: 7.3, z: -8.95, rotY: -Math.PI / 2, escala: 0.99 },
+  // Escala uniforme de base (proporções reais do modelo) + um ajuste por eixos:
+  // como a bancada é girada -90° em Y, o eixo local X é o comprimento (ao longo
+  // da parede) e o local Y é a altura. Alarga e sobe um pouco o posto.
+  bancada_armarios: {
+    x: 7.3, z: -3.58, rotY: -Math.PI / 2, escala: 1.0,
+    eixos: { x: 1.7, y: 1.54, z: 1.0 }
+  },
+  bancada_morsas_1: { x: 7.3, z: 0, rotY: -Math.PI / 2, escala: 1.25 },
+  bancada_morsas_2: { x: 7.3, z: 4.35, rotY: -Math.PI / 2, escala: 1.25 },
+  bancada_morsas_3: { x: 7.3, z: 8.7, rotY: -Math.PI / 2, escala: 1.25 }
 };
 
 function posicionar(root, destino) {
@@ -1151,7 +1157,10 @@ function identificar(nome) {
 // As bancadas de morsa são a referência de altura da fileira da direita.
 // Nivela só no eixo Y para manter o footprint (comprimento/profundidade) de
 // cada modelo; a base é reassentada no piso depois do ajuste.
-const BANCADAS_NIVELAR = new Set(["bancada_industrial", "bancada_armarios"]);
+// A bancada de armários fica de fora: usa escala uniforme e já nasce com a
+// altura real de um posto de ferramentas (~2 m), então não deve ser rebaixada
+// à cota das morsas.
+const BANCADAS_NIVELAR = new Set(["bancada_industrial"]);
 
 // Caixa das malhas visíveis do modelo, ignorando as caixas de seleção
 // (proxies invisíveis) penduradas nas peças. Medir só a geometria evita que
@@ -1186,6 +1195,24 @@ function nivelarAltura(root, alturaAlvo) {
   root.updateMatrixWorld(true);
 }
 
+// Aplicação de fatores por eixo local (após a escala uniforme de `posicionar`)
+// e reassentamento: recentraliza em X/Z no posto e apoia a base no piso, para
+// a bancada não flutuar nem afundar quando só a altura muda.
+function escalarEixos(root, fatores, destino) {
+  root.scale.x *= fatores.x;
+  root.scale.y *= fatores.y;
+  root.scale.z *= fatores.z;
+  root.updateMatrixWorld(true);
+
+  caixaGeometria(root);
+  if (CAIXA.isEmpty()) return;
+  const centro = CAIXA.getCenter(VETOR);
+  root.position.x += destino.x - centro.x;
+  root.position.z += destino.z - centro.z;
+  root.position.y -= CAIXA.min.y;
+  root.updateMatrixWorld(true);
+}
+
 export function dividirOficina(cena, { pai, clipes = [] } = {}) {
   cena.updateMatrixWorld(true);
 
@@ -1215,7 +1242,9 @@ export function dividirOficina(cena, { pai, clipes = [] } = {}) {
 
     if (pai) pai.add(root);
     root.updateMatrixWorld(true);
-    posicionar(root, LAYOUT[id]);
+    const destino = LAYOUT[id];
+    posicionar(root, destino);
+    if (destino?.eixos) escalarEixos(root, destino.eixos, destino);
 
     if (regra.id === "bancada_industrial") separarDobras(root);
 
