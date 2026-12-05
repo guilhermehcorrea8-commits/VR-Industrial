@@ -17,7 +17,9 @@ function canvasTexture(renderer, largura, altura, desenhar, cor = true) {
   textura.colorSpace = cor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   textura.wrapS = THREE.RepeatWrapping;
   textura.wrapT = THREE.RepeatWrapping;
-  textura.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+  // 4x é o teto seguro para estas texturas repetidas: no driver Intel a
+  // anisotropia alta transforma a grade de tijolos/piso em moiré ondulado.
+  textura.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
   return textura;
 }
 

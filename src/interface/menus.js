@@ -85,6 +85,9 @@ export function criarMenus({
     confSensibilidadeValor: $("#conf-sensibilidade-valor"),
     confSombras: $("#conf-sombras"),
     confQualidade: $("#conf-qualidade"),
+    confQualidadeOpcoes: [
+      ...document.querySelectorAll("#conf-qualidade [data-qualidade]")
+    ],
     confMudo: $("#conf-mudo"),
 
     pausaReiniciar: $("#btn-pausa-reiniciar"),
@@ -403,6 +406,15 @@ export function criarMenus({
 
   // ---------- CONFIGURAÇÕES ----------
 
+  function marcarQualidade(qualidade) {
+    for (const botao of el.confQualidadeOpcoes) {
+      botao.setAttribute(
+        "aria-checked",
+        String(botao.dataset.qualidade === qualidade)
+      );
+    }
+  }
+
   function preencherConfig() {
     if (el.confVolume) {
       el.confVolume.value = String(Math.round(config.volume * 100));
@@ -415,7 +427,7 @@ export function criarMenus({
       }
     }
     if (el.confSombras) el.confSombras.checked = Boolean(config.sombras);
-    if (el.confQualidade) el.confQualidade.value = config.qualidade;
+    marcarQualidade(config.qualidade);
     if (el.confMudo) el.confMudo.checked = Boolean(config.mudo);
   }
 
@@ -535,11 +547,18 @@ export function criarMenus({
     aplicarConfig();
   });
 
-  el.confQualidade?.addEventListener("change", () => {
-    config.qualidade = el.confQualidade.value;
-    aplicarConfig();
-    aoEscolherQualidade?.(config.qualidade);
-  });
+  for (const botao of el.confQualidadeOpcoes) {
+    botao.addEventListener("click", () => {
+      const qualidade = botao.dataset.qualidade;
+      if (!qualidade) return;
+
+      audio?.clique?.();
+      config.qualidade = qualidade;
+      marcarQualidade(qualidade);
+      aplicarConfig();
+      aoEscolherQualidade?.(qualidade);
+    });
+  }
 
   el.confMudo?.addEventListener("change", () => {
     config.mudo = el.confMudo.checked;
@@ -596,7 +615,7 @@ export function criarMenus({
     definirQualidade(qualidade) {
       if (!qualidade || qualidade === config.qualidade) return;
       config.qualidade = qualidade;
-      if (el.confQualidade) el.confQualidade.value = qualidade;
+      marcarQualidade(qualidade);
       aplicarConfig();
     }
   };

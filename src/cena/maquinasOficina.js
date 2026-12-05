@@ -23,18 +23,22 @@ import {
 // gira e escala o nó raiz, mantendo as peças e animações.
 
 const CAIXA = new THREE.Box3();
+const CAIXA_MALHA = new THREE.Box3();
 const VETOR = new THREE.Vector3();
 
 // As máquinas ficam alinhadas à esquerda e as bancadas à direita, voltadas
 // para o corredor central. As escalas individuais aproximam a altura das
 // máquinas e o comprimento das bancadas, sem alterar a geometria dos modelos.
+// O fator global aumenta todos os blocos proporcionalmente.
+const AUMENTO_ESCALA = 1.05;
+
 const LAYOUT = {
   cnc: { x: -7.3, z: -8.1, rotY: Math.PI / 2, escala: 1.74 },
   torno: { x: -7.3, z: -2.7, rotY: Math.PI / 2, escala: 1.43 },
   furadeira: { x: -7.3, z: 2.7, rotY: Math.PI / 2, escala: 1.2 },
   prensa: { x: -7.3, z: 8.1, rotY: Math.PI / 2, escala: 1.18 },
 
-  bancada_industrial: { x: 7.3, z: -8.7, rotY: -Math.PI / 2, escala: 0.75 },
+  bancada_industrial: { x: 7.3, z: -8.95, rotY: -Math.PI / 2, escala: 1.05 },
   bancada_armarios: { x: 7.3, z: -4.35, rotY: -Math.PI / 2, escala: 1.3 },
   bancada_morsas_1: { x: 7.3, z: 0, rotY: -Math.PI / 2, escala: 1.35 },
   bancada_morsas_2: { x: 7.3, z: 4.35, rotY: -Math.PI / 2, escala: 1.35 },
@@ -44,7 +48,9 @@ const LAYOUT = {
 function posicionar(root, destino) {
   if (!destino) return;
   root.rotation.y = destino.rotY;
-  if (destino.escala) root.scale.multiplyScalar(destino.escala);
+  if (destino.escala) {
+    root.scale.multiplyScalar(destino.escala * AUMENTO_ESCALA);
+  }
   root.updateMatrixWorld(true);
   CAIXA.setFromObject(root);
   const centro = CAIXA.getCenter(VETOR);
@@ -53,6 +59,31 @@ function posicionar(root, destino) {
   // Assenta a base no piso: alguns blocos vinham flutuando ou afundados.
   root.position.y -= CAIXA.min.y;
   root.updateMatrixWorld(true);
+}
+
+// As frentes das gavetas e portas nascem duplicadas no GLB: uma chapa
+// texturizada por fora e a chapa de dobras por dentro, com menos de 1 mm de
+// separação (em alguns casos 0,1 mm). Com a câmera andando as duas disputam o
+// mesmo pixel — z-fighting — e a textura pisca/treme. Um polygonOffset empurra
+// as dobras um fio para trás no buffer de profundidade sem mexer na geometria,
+// então a chapa texturizada vence sempre.
+const MATERIAL_DOBRAS = "Aço pintado azul | dobras";
+
+function separarDobras(root) {
+  const ajustados = new Set();
+
+  root.traverse((no) => {
+    if (!no.isMesh) return;
+    const materiais = Array.isArray(no.material) ? no.material : [no.material];
+    for (const material of materiais) {
+      if (!material || material.name !== MATERIAL_DOBRAS || ajustados.has(material)) continue;
+      ajustados.add(material);
+      material.polygonOffset = true;
+      material.polygonOffsetFactor = 2;
+      material.polygonOffsetUnits = 8;
+      material.needsUpdate = true;
+    }
+  });
 }
 
 export const CATALOGO_OFICINA = [
@@ -1117,13 +1148,53 @@ function identificar(nome) {
   return REGRAS.find((regra) => regra.teste.test(nome ?? "")) ?? null;
 }
 
+// As bancadas de morsa são a referência de altura da fileira da direita.
+// Nivela só no eixo Y para manter o footprint (comprimento/profundidade) de
+// cada modelo; a base é reassentada no piso depois do ajuste.
+const BANCADAS_NIVELAR = new Set(["bancada_industrial", "bancada_armarios"]);
+
+// Caixa das malhas visíveis do modelo, ignorando as caixas de seleção
+// (proxies invisíveis) penduradas nas peças. Medir só a geometria evita que
+// uma caixa de toque maior que a própria peça infle a altura da bancada.
+function caixaGeometria(root) {
+  CAIXA.makeEmpty();
+  root.updateMatrixWorld(true);
+  root.traverse((no) => {
+    if (!no.isMesh || no.userData.proxy || no.visible === false) return;
+    if (!no.geometry) return;
+    if (!no.geometry.boundingBox) no.geometry.computeBoundingBox();
+    if (!no.geometry.boundingBox) return;
+    CAIXA_MALHA.copy(no.geometry.boundingBox).applyMatrix4(no.matrixWorld);
+    CAIXA.union(CAIXA_MALHA);
+  });
+  return CAIXA;
+}
+
+function nivelarAltura(root, alturaAlvo) {
+  caixaGeometria(root);
+  if (CAIXA.isEmpty()) return;
+
+  const altura = CAIXA.max.y - CAIXA.min.y;
+  if (altura < 1e-4) return;
+
+  const fator = alturaAlvo / altura;
+  if (Math.abs(fator - 1) < 0.02) return;
+
+  root.scale.y *= fator;
+  caixaGeometria(root);
+  root.position.y -= CAIXA.min.y;
+  root.updateMatrixWorld(true);
+}
+
 export function dividirOficina(cena, { pai, clipes = [] } = {}) {
   cena.updateMatrixWorld(true);
 
   const maquinas = [];
   const naoReconhecidas = [];
+  const preparados = [];
   let contadorMorsas = 0;
 
+  // Passo 1: reconhecer, reparentar e posicionar cada bloco.
   for (const root of [...cena.children]) {
     const regra = identificar(root.name);
     if (!regra) {
@@ -1133,18 +1204,29 @@ export function dividirOficina(cena, { pai, clipes = [] } = {}) {
 
     let id = regra.id;
     let nome = regra.nome;
+    let indice = 0;
 
     if (regra.id === "bancada_morsas") {
       contadorMorsas += 1;
-      id = `${regra.id}_${contadorMorsas}`;
-      nome = `${regra.nome} ${contadorMorsas}`;
+      indice = contadorMorsas;
+      id = `${regra.id}_${indice}`;
+      nome = `${regra.nome} ${indice}`;
     }
 
     if (pai) pai.add(root);
     root.updateMatrixWorld(true);
     posicionar(root, LAYOUT[id]);
 
-    CAIXA.setFromObject(root);
+    if (regra.id === "bancada_industrial") separarDobras(root);
+
+    preparados.push({ root, regra, id, nome, indice });
+  }
+
+  // Passo 2: medir dimensões/colisores e montar as peças. A montagem assenta
+  // portas/gavetas e pendura os proxies, então a altura só é nivelada depois,
+  // no passo 3, quando a geometria já está na pose final.
+  for (const { root, regra, id, nome, indice } of preparados) {
+    caixaGeometria(root);
     if (CAIXA.isEmpty()) {
       naoReconhecidas.push(root.name || "(sem volume)");
       continue;
@@ -1163,7 +1245,7 @@ export function dividirOficina(cena, { pai, clipes = [] } = {}) {
       nome,
       root,
       clipes: root.userData.clipes ?? clipes,
-      indice: contadorMorsas
+      indice
     };
 
     const controle = montador(criacao, criacao.indice);
@@ -1189,6 +1271,27 @@ export function dividirOficina(cena, { pai, clipes = [] } = {}) {
     };
 
     maquinas.push(montada);
+  }
+
+  // Passo 3: o tampo das morsas vira a cota das demais bancadas da fileira.
+  // A altura é medida na geometria já montada, e o mesmo método é usado para
+  // nivelar as bancadas — assim os tampos coincidem exatamente.
+  let alturaAlvo = 0;
+  for (const maquina of maquinas) {
+    if (!maquina.id.startsWith("bancada_morsas")) continue;
+    caixaGeometria(maquina.grupo);
+    if (!CAIXA.isEmpty()) alturaAlvo = Math.max(alturaAlvo, CAIXA.max.y);
+  }
+
+  if (alturaAlvo > 0.01) {
+    for (const maquina of maquinas) {
+      if (!BANCADAS_NIVELAR.has(maquina.id)) continue;
+      nivelarAltura(maquina.grupo, alturaAlvo);
+      caixaGeometria(maquina.grupo);
+      if (CAIXA.isEmpty()) continue;
+      maquina.dimensoes = CAIXA.getSize(new THREE.Vector3());
+      maquina.colisor = CAIXA.clone();
+    }
   }
 
   return { maquinas, naoReconhecidas };

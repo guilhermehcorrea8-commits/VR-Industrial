@@ -396,8 +396,15 @@ export function criarGalpao(mats, config = MEDIDAS) {
 
     for (const grupoFace of geometria.groups) {
       const [escalaU, escalaV] = escalas[grupoFace.materialIndex];
+      // Cada canto da face aparece em mais de um triângulo. Sem este controle,
+      // o mesmo vértice era multiplicado duas vezes e a UV da face saía
+      // deformada (a textura virava listras borradas). Escala cada vértice
+      // uma única vez.
+      const processados = new Set();
       for (let i = grupoFace.start; i < grupoFace.start + grupoFace.count; i += 1) {
         const vertice = indice.getX(i);
+        if (processados.has(vertice)) continue;
+        processados.add(vertice);
         uv.setXY(
           vertice,
           uv.getX(vertice) * escalaU / metroPorTile,

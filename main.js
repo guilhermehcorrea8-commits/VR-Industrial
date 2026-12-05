@@ -495,6 +495,11 @@ function qualidadeGrafica() {
 function ajustarQualidade(modo = modoAtual(renderer)) {
   const qualidade = qualidadeGrafica();
 
+  // Só a Média usa a resolução adaptativa. Alta mantém o teto e Baixa fica
+  // fixa em 1:1 — trocar o pixel ratio ao andar fazia a textura "piscar"
+  // (a imagem era reescalada para 0,72 e voltava) sem ganho visível.
+  if (qualidade !== "equilibrada") escalaResolucaoAdaptativa = 1;
+
   aplicarQualidade(renderer, luzesComSombra, modo, perfilGpu, qualidade);
   if (escalaResolucaoAdaptativa < 1) {
     renderer.setPixelRatio(renderer.getPixelRatio() * escalaResolucaoAdaptativa);
@@ -521,6 +526,9 @@ const posicaoCameraResolucao = new THREE.Vector3();
 
 function atualizarResolucaoAdaptativa(delta) {
   if (renderer.xr.isPresenting || !maquinasCarregadas.length) return;
+  // A resolução adaptativa é exclusiva da Média. Alta já fica no teto e Baixa
+  // prioriza imagem estável em 1:1 (reescalar ao andar borrava e tremia).
+  if (qualidadeGrafica() !== "equilibrada") return;
 
   acumuladorResolucaoAdaptativa += delta;
   if (acumuladorResolucaoAdaptativa < 0.25) return;
@@ -711,8 +719,8 @@ menus = criarMenus({
   aoProximaMissao: proximaEtapa,
   aoSair: sairDoJogo,
   aoAplicarConfig: aplicarPreferencias,
-  // Troca manual do usuário: segura o ajuste automático por 20 s.
-  aoEscolherQualidade: () => { qualidadeManualEm = performance.now(); }
+  // A escolha manual do usuário manda: a proteção de FPS não troca o nível.
+  aoEscolherQualidade: () => { qualidadeManual = true; }
 });
 
 aplicarPreferencias(menus.config);
@@ -809,8 +817,14 @@ async function carregarMaquinas() {
   }
 
   atmosfera.ajustarMateriais(maquinas);
-  // Anisotropia no galpão inteiro: piso, paredes e as máquinas recém-chegadas.
-  atmosfera.ajustarTexturas(scene, perfilGpu.software ? 2 : 8);
+  // Piso e paredes usam texturas procedurais repetidas em áreas enormes. No
+  // driver Intel (ANGLE/D3D11) a filtragem anisotrópica acima de ~4x faz a
+  // grade de tijolos virar faixas onduladas (moiré) na parede do fundo. Por
+  // isso a superfície fica limitada a 4; as máquinas do GLB, cujo detalhe fino
+  // do tampo e das gavetas precisa de nitidez em ângulo rasante, mantêm o
+  // máximo da GPU.
+  atmosfera.ajustarTexturas(scene, perfilGpu.software ? 2 : 4);
+  atmosfera.ajustarTexturas(maquinas, perfilGpu.software ? 2 : 16);
 
   // Com o render pausado atrás dos menus, a primeira partida pagaria a
   // compilação de todos os shaders de uma vez. Compila agora, na tela de carga.
@@ -935,13 +949,12 @@ let acumuladorSombra = 0;
 
 // ---------- PROTEÇÃO DE DESEMPENHO ----------
 // Se a cena sustentar menos de 24 fps em dois intervalos seguidos, cai um
-// degrau de qualidade (Alta -> Média -> Baixa) e avisa. Sem isso, escolher
-// "Alta" numa GPU fraca deixava o jogo em câmera lenta até o usuário achar a
-// tela de configurações.
+// degrau de qualidade (Alta -> Média -> Baixa) e avisa — mas só enquanto o
+// usuário não escolheu um nível manualmente nas configurações.
 let amostraInicio = 0;
 let amostraQuadros = 0;
 let amostrasRuins = 0;
-let qualidadeManualEm = 0;
+let qualidadeManual = false;
 
 function medirDesempenho(agora, ativo) {
   if (!ativo) {
@@ -969,7 +982,9 @@ function medirDesempenho(agora, ativo) {
     return;
   }
 
-  if (agora - qualidadeManualEm < 20000) return;
+  // Depois de o usuário escolher o nível nas configurações, respeita a escolha
+  // em vez de derrubar a qualidade sozinho.
+  if (qualidadeManual) return;
 
   amostrasRuins += 1;
   if (amostrasRuins < 2) return;

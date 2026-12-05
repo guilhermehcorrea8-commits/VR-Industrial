@@ -2,8 +2,8 @@ import * as THREE from "three";
 
 // Orçamento de renderização por dispositivo. O Quest não segura as mesmas
 // configurações de um desktop, então o modo é reavaliado ao entrar e ao sair do XR.
-// A nitidez é prioridade: nenhum preset no desktop renderiza abaixo do pixel
-// nativo. O desempenho vem de menos efeitos, não de imagem borrada.
+// Alta e Média nunca ficam abaixo do pixel nativo; Baixa rende 1:1 com o CSS
+// para ser o preset mais leve possível.
 const ORCAMENTOS = {
   desktop: {
     sombras: true,
@@ -96,12 +96,17 @@ export function pixelRatioPara(qualidade = "equilibrada", modo = "desktop") {
     return Math.min(Math.max(dpr, 900 / altura), 2.5);
   }
 
-  return dpr;
+  // Baixa: mínimo sem supersampling — 1 pixel de CSS por pixel de tela.
+  return Math.min(dpr, 1);
 }
 
 export function tipoDispositivo() {
+  // `maxTouchPoints` sozinho classificava notebooks com tela sensível ao toque
+  // como mobile e travava a qualidade em Baixa mesmo usando mouse. Só é mobile
+  // quem não tem ponteiro fino (celular/tablet).
   const coarse = window.matchMedia?.("(pointer: coarse)").matches;
-  return coarse || navigator.maxTouchPoints > 0 ? "mobile" : "desktop";
+  const semHover = window.matchMedia?.("(hover: none)").matches;
+  return coarse && semHover ? "mobile" : "desktop";
 }
 
 export function modoAtual(renderer) {

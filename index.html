@@ -356,12 +356,44 @@
         </div>
 
         <div class="config-row">
-          <label for="conf-qualidade">Qualidade gráfica</label>
-          <select id="conf-qualidade">
-            <option value="alta">Alta 1080p — máximo de nitidez e efeitos</option>
-            <option value="equilibrada">Média — mais desempenho, menos efeitos</option>
-            <option value="baixa">Baixa — máximo desempenho, efeitos mínimos</option>
-          </select>
+          <span class="config-label">Qualidade gráfica</span>
+          <div
+            id="conf-qualidade"
+            class="quality-picker"
+            role="radiogroup"
+            aria-label="Qualidade gráfica"
+          >
+            <button
+              type="button"
+              class="quality-option"
+              data-qualidade="alta"
+              role="radio"
+              aria-checked="false"
+            >
+              <strong>ALTA</strong>
+              <small>Máximo</small>
+            </button>
+            <button
+              type="button"
+              class="quality-option"
+              data-qualidade="equilibrada"
+              role="radio"
+              aria-checked="false"
+            >
+              <strong>EQUILIBRADA</strong>
+              <small>Intermediário</small>
+            </button>
+            <button
+              type="button"
+              class="quality-option"
+              data-qualidade="baixa"
+              role="radio"
+              aria-checked="false"
+            >
+              <strong>BAIXA</strong>
+              <small>Mínimo</small>
+            </button>
+          </div>
         </div>
 
         <label class="config-check"

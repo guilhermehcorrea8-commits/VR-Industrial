@@ -5,15 +5,14 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
-import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 
 // Ambientação: reflexos PBR de ambiente, poeira em suspensão e o pós-
 // processamento (oclusão de ambiente + antisserrilhado). Alta e Média usam
-// SMAA, que preserva melhor os detalhes finos que o FXAA; no modo Baixa fica
-// só o FXAA, mais barato. Dentro do XR o composer é contornado — o Quest não
-// tem orçamento para passes de tela cheia em 72 Hz.
+// SMAA, que preserva melhor os detalhes finos; no modo Baixa o composer é
+// descartado e a cena vai direto para a tela — o custo mínimo. Dentro do XR o
+// composer também é contornado — o Quest não tem orçamento para passes de tela
+// cheia em 72 Hz.
 
 export function criarAtmosfera({ scene, renderer, medidas = {} }) {
   const largura = medidas.largura ?? 20;
@@ -75,13 +74,15 @@ export function criarAtmosfera({ scene, renderer, medidas = {} }) {
   }
 
   // Filtragem anisotrópica: o piso e os rótulos vistos em ângulo continuam
-  // nítidos em vez de borrar no meio da sala. O limite é 8 em GPU normal e 2
-  // em rasterização por software, onde cada amostra extra custa caro.
+  // nítidos em vez de borrar no meio da sala. O teto real vem do chamador:
+  // superfícies repetidas (piso, paredes) ficam em 4 para não gerar moiré,
+  // enquanto as texturas finas das máquinas usam o máximo da GPU (até 16).
+  // Em rasterização por software cada amostra extra custa caro.
   const MAPAS = ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap"];
 
   function ajustarTexturas(raiz = scene, limite = null) {
     const nativo = renderer.capabilities?.getMaxAnisotropy?.() ?? 1;
-    const maximo = Math.min(limite ?? nativo, 8);
+    const maximo = Math.min(limite ?? nativo, nativo, 16);
     const vistas = new Set();
 
     raiz.traverse((objeto) => {
@@ -273,7 +274,6 @@ return {
 export function criarPosProcessamento({ renderer, scene, camera, qualidade = "alta" }) {
   let composer = null;
   let passes = [];
-  let fxaa = null;
   let qualidadeAtual = "baixa";
   let largura = Math.max(1, window.innerWidth);
   let altura = Math.max(1, window.innerHeight);
@@ -281,7 +281,6 @@ export function criarPosProcessamento({ renderer, scene, camera, qualidade = "al
   function destruir() {
     for (const passe of passes) passe.dispose?.();
     passes = [];
-    fxaa = null;
     composer?.dispose?.();
     composer = null;
   }
@@ -292,18 +291,12 @@ export function criarPosProcessamento({ renderer, scene, camera, qualidade = "al
     return renderer.getPixelRatio();
   }
 
-  function atualizarFXAA() {
-    if (!fxaa) return;
-    const proporcao = proporcaoComposer();
-    fxaa.material.uniforms.resolution.value.set(
-      1 / Math.max(1, largura * proporcao),
-      1 / Math.max(1, altura * proporcao)
-    );
-  }
-
   function construir(novaQualidade) {
     destruir();
     qualidadeAtual = novaQualidade;
+
+    // Baixa: sem composer nenhum — render direto é o caminho mais barato.
+    if (novaQualidade === "baixa") return;
 
     composer = new EffectComposer(renderer);
     composer.setPixelRatio(proporcaoComposer());
@@ -313,8 +306,6 @@ export function criarPosProcessamento({ renderer, scene, camera, qualidade = "al
     passes.push(renderPass);
     composer.addPass(renderPass);
 
-    // O modo Baixa abre mão de oclusão e bloom para render, mas mantém um
-    // antisserrilhado barato (FXAA) para as bordas não ficarem serrilhadas.
     // O GTAO é o passe mais caro: fica só no Alta. O Média mantém um bloom
     // discreto, que custa pouco e dá o brilho metálico.
     if (novaQualidade === "alta") {
@@ -361,26 +352,14 @@ export function criarPosProcessamento({ renderer, scene, camera, qualidade = "al
       composer.addPass(bloom);
     }
 
-    if (novaQualidade === "baixa") {
-      const output = new OutputPass();
-      passes.push(output);
-      composer.addPass(output);
+    // O SMAA trabalha em linear-sRGB e por isso entra antes do OutputPass.
+    const smaa = new SMAAPass();
+    passes.push(smaa);
+    composer.addPass(smaa);
 
-      fxaa = new ShaderPass(FXAAShader);
-      passes.push(fxaa);
-      composer.addPass(fxaa);
-      atualizarFXAA();
-    } else {
-      // O SMAA trabalha em linear-sRGB e por isso entra antes do OutputPass.
-      // Nas bordas ele preserva o detalhe fino sem o leve borrão do FXAA.
-      const smaa = new SMAAPass();
-      passes.push(smaa);
-      composer.addPass(smaa);
-
-      const output = new OutputPass();
-      passes.push(output);
-      composer.addPass(output);
-    }
+    const output = new OutputPass();
+    passes.push(output);
+    composer.addPass(output);
   }
 
   // No XR o composer é contornado: o runtime compõe as duas vistas e os
@@ -399,7 +378,6 @@ export function criarPosProcessamento({ renderer, scene, camera, qualidade = "al
     if (!composer) return;
     composer.setPixelRatio(proporcaoComposer());
     composer.setSize(largura, altura);
-    atualizarFXAA();
   }
 
   function setQualidade(nova) {
